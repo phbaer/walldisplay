@@ -32,3 +32,18 @@ cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Iinclude \
     tests/test_config_persistence.c src/page_manager.c \
     managed_components/espressif__cjson/cJSON/cJSON.c -lm -o "$test_binary"
 "$test_binary"
+
+grep -qx 'CONFIG_LV_USE_CUSTOM_MALLOC=y' sdkconfig.defaults
+cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Imanaged_components/lvgl__lvgl \
+    -DLV_CONF_SKIP -DLV_USE_STDLIB_MALLOC=LV_STDLIB_CUSTOM \
+    src/lvgl_memory.c tests/test_lvgl_memory.c -o "$test_binary"
+"$test_binary"
+for allocator in LV_STDLIB_BUILTIN LV_STDLIB_CLIB; do
+    if errors=$(cc -std=c11 -Itests/stubs -Imanaged_components/lvgl__lvgl \
+        -DLV_CONF_SKIP -DLV_USE_STDLIB_MALLOC="$allocator" \
+        -fsyntax-only src/lvgl_memory.c 2>&1); then
+        echo "Unexpectedly accepted stale allocator $allocator" >&2
+        exit 1
+    fi
+    printf '%s\n' "$errors" | grep -q 'Select LV_USE_CUSTOM_MALLOC'
+done

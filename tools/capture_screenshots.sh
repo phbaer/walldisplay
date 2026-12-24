@@ -111,8 +111,4 @@ publish "$PANEL_TOPIC/set/media" '{"state":"idle","title":"Media idle","artist":
 capture media "media-idle-$RUN_ID"
 
 publish "$PANEL_TOPIC/set/media" '{"state":"playing","title":"A Very Long Track Title for Wrapping","artist":"Example Artist","source":"Living Room","volume_level":0.75,"artwork_url":""}'
-publish "$PANEL_TOPIC/set/media/favorite1/label" "Radio 1"
-publish "$PANEL_TOPIC/set/media/favorite1/icon" "radio"
-publish "$PANEL_TOPIC/set/media/favorite2/label" "Playlist"
-publish "$PANEL_TOPIC/set/media/favorite2/icon" "playlist"
 capture media "media-playing-$RUN_ID"

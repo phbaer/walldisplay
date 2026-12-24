@@ -8,7 +8,9 @@ env:
 on:
   push:
     branches: ['**']
-    tags: ['v*']
+    # Signed PR preview tags (v<version>-pr.<PR>.<run>.<attempt>) are
+    # published by sign-pr-preview.yaml and are never firmware releases.
+    tags: ['v*', '!v*-pr.*']
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
@@ -183,7 +185,7 @@ jobs:
           retention-days: 2
 
   release:
-    if: ${{ (forgejo.event_name == 'push' && startsWith(forgejo.ref, 'refs/tags/v')) || (forgejo.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+    if: ${{ (forgejo.event_name == 'push' && startsWith(forgejo.ref, 'refs/tags/v') && !contains(forgejo.ref, '-pr.')) || (forgejo.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
     runs-on: node
     concurrency:
       group: firmware-release-${{ inputs.release_tag || forgejo.ref_name }}

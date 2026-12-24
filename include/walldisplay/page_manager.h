@@ -13,6 +13,7 @@ typedef struct {
     size_t count;
     panel_page_id_t default_page;
     char titles[PANEL_PAGE_COUNT][PANEL_PAGE_TITLE_SIZE];
+    bool tab_titles; /* Show page titles under the tab icons; icons only by default. */
 } panel_layout_t;
 
 void panel_layout_defaults(panel_layout_t *layout);
@@ -20,6 +21,7 @@ const char *panel_page_name(panel_page_id_t id);
 bool panel_page_parse(const char *name, panel_page_id_t *id);
 bool panel_layout_contains(const panel_layout_t *layout, panel_page_id_t id);
 panel_page_id_t panel_layout_next(const panel_layout_t *layout, panel_page_id_t current);
+panel_page_id_t panel_layout_previous(const panel_layout_t *layout, panel_page_id_t current);
 /* Parse into a temporary value: invalid input never modifies the destination. */
 bool panel_layout_parse(const char *json, panel_layout_t *layout);
 bool panel_layout_json(const panel_layout_t *layout, char *buffer, size_t size);

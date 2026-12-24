@@ -22,6 +22,8 @@ topic write panel/living-room/cmd/grid5
 topic write panel/living-room/cmd/grid6
 
 # Scope discovery publication to the exact firmware IDs for panel/living-room.
+# The favourite IDs are written only to clear the retired panel favourites
+# (empty retained configs); they can be removed once that has happened.
 topic write homeassistant/button/walldisplay_panel_living_room_button1/config
 topic write homeassistant/button/walldisplay_panel_living_room_button2/config
 topic write homeassistant/button/walldisplay_panel_living_room_button3/config

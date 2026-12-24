@@ -146,8 +146,18 @@ bool device_info_set_blueprint_info(const char *version, const char *contract_ve
     return strcmp(s_blueprint_contract_version, APP_CONTRACT_VERSION) == 0;
 }
 
+void device_info_log_memory(void) {
+    multi_heap_info_t internal;
+    const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    heap_caps_get_info(&internal, caps);
+    ESP_LOGI(TAG, "Internal RAM (bytes) free=%zu minimum=%zu largest=%zu largest_dma=%zu",
+             internal.total_free_bytes, internal.minimum_free_bytes, internal.largest_free_block,
+             heap_caps_get_largest_free_block(caps | MALLOC_CAP_DMA));
+}
+
 static void device_info_timer_cb(void *arg) {
     (void) arg;
+    device_info_log_memory();
     esp_err_t err = device_info_publish();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Device information publish failed: %s", esp_err_to_name(err));

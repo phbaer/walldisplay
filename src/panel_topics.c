@@ -52,8 +52,6 @@ static const char *const s_state_aliases[] = {
 
 typedef struct { const char *prefix; const char *tail; size_t count; } indexed_alias_t;
 static const indexed_alias_t s_indexed_state_aliases[] = {
-    {"media/favorite", "/label", PANEL_MEDIA_FAVORITE_COUNT},
-    {"media/favorite", "/icon", PANEL_MEDIA_FAVORITE_COUNT},
     {"button", "/label", PANEL_FOOTER_BUTTON_COUNT},
     {"button", "/state", PANEL_FOOTER_BUTTON_COUNT},
     {"chip", "", PANEL_CHIP_COUNT},

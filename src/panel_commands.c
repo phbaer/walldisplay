@@ -43,11 +43,10 @@ esp_err_t panel_commands_handle(ui_action_t action, void *context) {
     (void)context;
     char suffix[40], topic[APP_TOPIC_MAX_LEN + 48], payload[8] = "press";
     static const char *const media[] = {"previous", "play_pause", "next", "power_off", "volume_down", "volume_up"};
-    if (action.kind == UI_ACTION_FOOTER || action.kind == UI_ACTION_GRID || action.kind == UI_ACTION_FAVORITE) {
+    if (action.kind == UI_ACTION_FOOTER || action.kind == UI_ACTION_GRID) {
         int maximum = action.kind == UI_ACTION_GRID ? 6 : 5;
         if (action.value < 0 || action.value >= maximum) return ESP_ERR_INVALID_ARG;
-        snprintf(suffix, sizeof(suffix), action.kind == UI_ACTION_FOOTER ? "button%d" :
-            action.kind == UI_ACTION_GRID ? "grid%d" : "media/favorite%d", action.value + 1);
+        snprintf(suffix, sizeof(suffix), action.kind == UI_ACTION_FOOTER ? "button%d" : "grid%d", action.value + 1);
         if (action.kind == UI_ACTION_FOOTER) snprintf(payload, sizeof(payload), "toggle");
     } else if (action.kind == UI_ACTION_VOLUME) {
         if (action.value < 0 || action.value > 100) return ESP_ERR_INVALID_ARG;

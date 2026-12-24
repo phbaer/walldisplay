@@ -10,6 +10,9 @@ int main(void) {
     assert(strcmp(layout.titles[PANEL_PAGE_ABOUT], "About") == 0);
     assert(panel_layout_next(&layout, PANEL_PAGE_WEATHER) == PANEL_PAGE_MEDIA);
     assert(panel_layout_next(&layout, PANEL_PAGE_MEDIA) == PANEL_PAGE_WEATHER);
+    assert(panel_layout_previous(&layout, PANEL_PAGE_WEATHER) == PANEL_PAGE_MEDIA);
+    assert(panel_layout_previous(&layout, PANEL_PAGE_MEDIA) == PANEL_PAGE_WEATHER);
+    assert(panel_layout_previous(&layout, PANEL_PAGE_ABOUT) == layout.default_page);
     panel_page_id_t legacy;
     assert(panel_page_parse("MEDIA", &legacy) && legacy == PANEL_PAGE_MEDIA);
     const char *invalid[] = {
@@ -36,6 +39,12 @@ int main(void) {
     assert(panel_layout_parse(json, &roundtrip));
     assert(strcmp(roundtrip.titles[PANEL_PAGE_BUTTONS], "Living room") == 0);
     assert(roundtrip.order[0] == PANEL_PAGE_BUTTONS);
+    assert(!roundtrip.tab_titles);  /* Icons only unless requested. */
+    assert(panel_layout_parse("{\"pages\":[\"weather\"],\"default_page\":\"weather\",\"tab_titles\":true}", &layout));
+    assert(layout.tab_titles);
+    assert(panel_layout_json(&layout, json, sizeof(json)) && strstr(json, "\"tab_titles\":true") != NULL);
+    assert(!panel_layout_parse("{\"pages\":[\"weather\"],\"default_page\":\"weather\",\"tab_titles\":\"yes\"}", &layout));
+    assert(layout.tab_titles);  /* Invalid input leaves the layout unchanged. */
     assert(panel_layout_parse("{\"pages\":[\"buttons\"],\"default_page\":\"buttons\"}", &layout));
     assert(panel_layout_next(&layout, PANEL_PAGE_BUTTONS) == PANEL_PAGE_BUTTONS);
     assert(!panel_layout_contains(&layout, PANEL_PAGE_MEDIA));

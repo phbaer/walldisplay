@@ -31,19 +31,14 @@ from .const import (
     CONF_IRRADIANCE_ENTITY,
     DOMAIN,
     FOOTER_BUTTON_COUNT,
-    MEDIA_FAVORITE_COUNT,
-    chip_alert_key,
     chip_sensor_key,
-    chip_warn_key,
-    favorite_icon_key,
-    favorite_label_key,
-    favorite_payload_key,
+    CHIP_THRESHOLD_KEYS,
     footer_label_key,
     footer_state_key,
 )
 
 from .configuration import (
-    _basic_schema, _display_schema, _favorites_schema, _count_schema, _chip_schema,
+    _basic_schema, _display_schema, _count_schema, _chip_schema,
     _footer_schema, _configured_count, _clear_unselected, _pages_schema, _grid_schema,
     _updates_form_schema, _update_api_url, _screenshot_token, _complete_config, _merge_form, migrate_configuration,
     _panel_hostname, _hostname_from_display_name,
@@ -57,7 +52,6 @@ class WallDisplayFlowSteps:
                 "basic": "Panel and media player",
                 "updates": "Firmware updates",
                 "display": "Display and weather",
-                "favorites": "Media favourites",
                 "chips": "Measurement chips",
                 "footer": "Footer buttons",
                 "pages": "Pages and navigation",
@@ -153,12 +147,6 @@ class WallDisplayFlowSteps:
             return await self.async_step_configure()
         return self.async_show_form(step_id="display", data_schema=_display_schema(self._data))
 
-    async def async_step_favorites(self, user_input=None):
-        if user_input is not None:
-            self._data.update(user_input)
-            return await self.async_step_configure()
-        return self.async_show_form(step_id="favorites", data_schema=_favorites_schema(self._data))
-
     async def async_step_chips(self, user_input=None):
         if user_input is not None:
             self._chip_count = int(user_input["chip_count"])
@@ -169,7 +157,7 @@ class WallDisplayFlowSteps:
     async def async_step_chip_fields(self, user_input=None):
         if user_input is not None:
             _merge_form(self._data, user_input, _chip_schema(self._data, self._chip_count))
-            _clear_unselected(self._data, CHIP_COUNT, self._chip_count, (chip_sensor_key, chip_warn_key, chip_alert_key))
+            _clear_unselected(self._data, CHIP_COUNT, self._chip_count, (chip_sensor_key, *CHIP_THRESHOLD_KEYS))
             return await self.async_step_configure()
         return self.async_show_form(step_id="chip_fields", data_schema=_chip_schema(self._data, self._chip_count))
 

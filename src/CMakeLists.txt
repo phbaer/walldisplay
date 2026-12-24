@@ -45,4 +45,6 @@ idf_component_register(
 
 if(NOT CMAKE_SCRIPT_MODE_FILE)
     add_dependencies(${COMPONENT_LIB} app_config_defaults_header)
+    # LVGL references these callbacks after the application archive is scanned.
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u lv_mem_init")
 endif()

@@ -21,26 +21,45 @@ static void grid_button_event_cb(lv_event_t *event) {
 
 lv_obj_t *create(lv_obj_t *parent) {
     lv_obj_t *page = lv_obj_create(parent);
-    style_panel(page, UI_COLOR_SURFACE_ALT, 14);
-    lv_obj_set_size(page, UI_MAIN_CONTENT_WIDTH, UI_MAIN_COMPACT_HEIGHT);
-    lv_obj_set_style_pad_all(page, 16, 0);
+    style_attached(page, UI_COLOR_SURFACE_ALT);
+    lv_obj_set_style_bg_opa(page, LV_OPA_TRANSP, 0);  /* The wallpaper shows behind the page. */
+    lv_obj_set_size(page, UI_CONTENT_WIDTH, UI_CONTENT_HEIGHT);
+    lv_obj_set_style_pad_all(page, UI_CONTENT_PAD, 0);
+    lv_obj_set_style_pad_row(page, 12, 0);
+    lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_layout(page, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
     s_buttons_title = lv_label_create(page);
     lv_label_set_text(s_buttons_title, "Buttons");
     lv_obj_set_style_text_font(s_buttons_title, font_ui_16(), 0);
     lv_obj_set_style_text_color(s_buttons_title, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
-    lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+
+    /* Two columns by three rows share the available height, so the targets
+     * grow when the footer is hidden. Hidden slots keep their grid cell. */
+    static const int32_t columns[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+    static const int32_t rows[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+    lv_obj_t *grid = lv_obj_create(page);
+    lv_obj_remove_style_all(grid);
+    lv_obj_set_width(grid, LV_PCT(100));
+    lv_obj_set_flex_grow(grid, 1);
+    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_grid_column_dsc_array(grid, columns, 0);
+    lv_obj_set_style_grid_row_dsc_array(grid, rows, 0);
+    lv_obj_set_style_pad_column(grid, 12, 0);
+    lv_obj_set_style_pad_row(grid, 12, 0);
+    lv_obj_set_layout(grid, LV_LAYOUT_GRID);
     for (int i = 0; i < 6; ++i) {
         s_grid_slots[i] = i;
-        lv_obj_t *button = lv_btn_create(page);
+        lv_obj_t *button = lv_btn_create(grid);
         style_button(button);
-        lv_obj_set_size(button, 174, 56);
-        lv_obj_set_pos(button, (i % 2) * 184, 40 + (i / 2) * 62);
+        lv_obj_set_style_border_width(button, 2, (lv_style_selector_t)LV_PART_MAIN | (lv_style_selector_t)LV_STATE_CHECKED);
+        lv_obj_set_grid_cell(button, LV_GRID_ALIGN_STRETCH, i % 2, 1, LV_GRID_ALIGN_STRETCH, i / 2, 1);
         lv_obj_add_event_cb(button, grid_button_event_cb, LV_EVENT_CLICKED, &s_grid_slots[i]);
         s_grid_buttons[i] = button;
         s_grid_labels[i] = lv_label_create(button);
         lv_obj_set_style_text_font(s_grid_labels[i], font_ui_16(), 0);
         lv_obj_set_style_text_color(s_grid_labels[i], lv_color_hex(UI_COLOR_TEXT), 0);
-        lv_obj_set_width(s_grid_labels[i], 154);
+        lv_obj_set_width(s_grid_labels[i], LV_PCT(90));
         lv_label_set_long_mode(s_grid_labels[i], LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_align(s_grid_labels[i], LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(s_grid_labels[i]);
@@ -95,7 +114,7 @@ extern "C" buttons_widget_t *buttons_widget_create(lv_obj_t *parent) {
 extern "C" lv_obj_t *buttons_widget_root(buttons_widget_t *widget) { return widget->root; }
 extern "C" esp_err_t buttons_widget_update(buttons_widget_t *widget, size_t slot, const char *text) { return widget->update_slot(slot, text); }
 extern "C" void buttons_widget_set_title(buttons_widget_t *widget, const char *title) {
-    lv_obj_set_width(widget->s_buttons_title, 370);
+    lv_obj_set_width(widget->s_buttons_title, UI_CONTENT_WIDTH - 2 * UI_CONTENT_PAD);
     lv_label_set_long_mode(widget->s_buttons_title, LV_LABEL_LONG_DOT);
     lv_label_set_text(widget->s_buttons_title, title);
 }

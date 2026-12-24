@@ -40,6 +40,11 @@ class PageConfigurationTests(unittest.TestCase):
         self.assertEqual(config["media_entity"], "")
         self.assertEqual(config["about_title"], "About")
 
+    def test_retired_panel_favourites_are_dropped(self):
+        config = _complete_config({"panel_topic": "panel/test", "favorite1_label": "Radio",
+                                   "favorite1_icon": "radio", "favorite5_payload": "{}"})
+        self.assertFalse(any(key.startswith("favorite") for key in config))
+
     def test_complete_examples(self):
         integration = _complete_config(yaml.safe_load((ROOT / "config/examples/panel_integration.yaml").read_text()))
         automation = yaml.safe_load((ROOT / "config/examples/panel_blueprint.yaml").read_text())
@@ -59,6 +64,10 @@ class PageConfigurationTests(unittest.TestCase):
         })
         self.assertEqual(MAX_PAGE_SLOTS, 5)
         self.assertEqual(layout_payload(config)["pages"], ["weather", "media", "buttons", "about"])
+        self.assertIs(layout_payload(config)["tab_titles"], False)  # Icons only unless requested.
+        self.assertIs(layout_payload({**config, "tab_titles": True})["tab_titles"], True)
+        with self.assertRaises(ValueError):
+            layout_payload({**config, "tab_titles": "yes"})
         self.assertEqual(config["page5"], "none")
 
     def test_build_time_yaml_defaults(self):
@@ -77,6 +86,7 @@ class PageConfigurationTests(unittest.TestCase):
             generated_layout = json.loads(ast.literal_eval(macro))
             self.assertEqual(generated_layout["pages"], ["buttons", "media"])
             self.assertEqual(generated_layout["titles"]["about"], "About")
+            self.assertIs(generated_layout["tab_titles"], False)
             source.write_text(text.replace("page2: media", "page2: weather"))
             self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
 
@@ -204,6 +214,7 @@ class GridRuntimeTests(unittest.IsolatedAsyncioTestCase):
             publish = stack.enter_context(patch.object(integration.mqtt, "async_publish", new_callable=AsyncMock))
             stack.enter_context(patch.object(integration.mqtt, "async_subscribe", side_effect=subscribe))
             for name in ("async_register_cache", "async_unregister_cache", "ArtworkCache",
+                         "async_register_thumbnails", "async_unregister_thumbnails", "ThumbnailCache",
                          "async_track_state_change_event", "async_track_time_interval", "async_setup_device_link"):
                 stack.enter_context(patch.object(integration, name))
             self.assertTrue(await integration.async_setup_entry(hass, entry))

@@ -32,18 +32,14 @@ from .const import (
     CONF_IRRADIANCE_ENTITY,
     DOMAIN,
     FOOTER_BUTTON_COUNT,
-    MEDIA_FAVORITE_COUNT,
-    chip_alert_key,
+    RETIRED_FAVORITE_COUNT,
     chip_sensor_key,
-    chip_warn_key,
-    favorite_icon_key,
-    favorite_label_key,
-    favorite_payload_key,
+    CHIP_THRESHOLD_KEYS,
+    retired_favorite_keys,
     footer_label_key,
     footer_state_key,
 )
 
-_FAVORITE_ICONS = ["none", "radio", "music", "album", "playlist", "podcast"]
 
 
 def _panel_hostname(value: object) -> str:
@@ -95,6 +91,17 @@ def _screenshot_token(value: object) -> str:
     return token
 
 
+_THRESHOLD_SELECTOR = selector.NumberSelector(
+    selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step="any"))
+
+
+def _threshold(value):
+    """A chip limit: a number, or empty (None or "") when the limit is off."""
+    if value is None or value == "": return ""
+    if isinstance(value, bool): raise vol.Invalid("Chip thresholds must be numbers")
+    return vol.Coerce(float)(value)
+
+
 def _form_schema(fields):
     """Optional entity selectors must omit empty defaults to remain valid in HA."""
     return vol.Schema({
@@ -106,7 +113,7 @@ def _form_schema(fields):
 
 def _merge_form(data, user_input, schema):
     for key, validator in schema.schema.items():
-        if isinstance(validator, selector.EntitySelector) and key.schema not in user_input:
+        if (isinstance(validator, selector.EntitySelector) or validator is _THRESHOLD_SELECTOR) and key.schema not in user_input:
             data[key.schema] = ""
     data.update(user_input)
 
@@ -168,17 +175,6 @@ def _display_schema(defaults: dict[str, object]) -> vol.Schema:
     })
 
 
-def _favorites_schema(defaults: dict[str, object]) -> vol.Schema:
-    fields: dict[vol.Marker, object] = {}
-    for slot in range(1, MEDIA_FAVORITE_COUNT + 1):
-        fields[vol.Optional(favorite_label_key(slot), default=defaults.get(favorite_label_key(slot), ""))] = str
-        fields[vol.Optional(favorite_icon_key(slot), default=defaults.get(favorite_icon_key(slot), "radio"))] = selector.SelectSelector(
-            selector.SelectSelectorConfig(options=_FAVORITE_ICONS)
-        )
-        fields[vol.Optional(favorite_payload_key(slot), default=defaults.get(favorite_payload_key(slot), ""))] = str
-    return _form_schema(fields)
-
-
 def _count_schema(key: str, maximum: int, count: int) -> vol.Schema:
     return _form_schema({
         vol.Required(key, default=str(count)): selector.SelectSelector(
@@ -198,8 +194,11 @@ def _chip_schema(defaults: dict[str, object], count: int) -> vol.Schema:
         fields[vol.Optional(chip_sensor_key(slot), default=defaults.get(chip_sensor_key(slot), ""))] = selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor")
         )
-        fields[vol.Optional(chip_warn_key(slot), default=defaults.get(chip_warn_key(slot), 0.0))] = vol.Coerce(float)
-        fields[vol.Optional(chip_alert_key(slot), default=defaults.get(chip_alert_key(slot), 0.0))] = vol.Coerce(float)
+        for key in CHIP_THRESHOLD_KEYS:
+            # A blank box disables the limit, so there is no default to fall back to.
+            current = defaults.get(key(slot), "")
+            marker = vol.Optional(key(slot), description={"suggested_value": current}) if current != "" else vol.Optional(key(slot))
+            fields[marker] = _THRESHOLD_SELECTOR
     return _form_schema(fields)
 
 
@@ -220,7 +219,7 @@ def _configured_count(defaults: dict[str, object], maximum: int, key) -> int:
 def _clear_unselected(data: dict[str, object], maximum: int, count: int, keys: tuple) -> None:
     for slot in range(count + 1, maximum + 1):
         for key in keys:
-            data[key(slot)] = 0.0 if key in (chip_warn_key, chip_alert_key) else ""
+            data[key(slot)] = ""
 
 
 def _pages_schema(defaults):
@@ -233,6 +232,7 @@ def _pages_schema(defaults):
         selector.SelectSelectorConfig(options=list(PAGE_NAMES)))
     for page in PAGE_NAMES:
         fields[vol.Optional(f"{page}_title", default=defaults.get(f"{page}_title", page.title()))] = str
+    fields[vol.Optional("tab_titles", default=defaults.get("tab_titles", False))] = selector.BooleanSelector()
     return _form_schema(fields)
 
 
@@ -254,14 +254,18 @@ def _complete_config(value):
     # remain loadable. It is normalized below and never trusted as input.
     schema = vol.Schema({vol.Optional("schema_version", default=2): vol.In([2]),
                          vol.Optional(CONF_PANEL_HOSTNAME, default=""): str})
-    for part in (_basic_schema({}), _updates_schema({}), _display_schema({}), _favorites_schema({}),
+    # Older entries and YAML exports may still carry panel favourites.
+    retired = {key for slot in range(1, RETIRED_FAVORITE_COUNT + 1) for key in retired_favorite_keys(slot)}
+    value = {key: item for key, item in value.items() if key not in retired}
+    for part in (_basic_schema({}), _updates_schema({}), _display_schema({}),
                  _chip_schema({}, CHIP_COUNT), _footer_schema({}, FOOTER_BUTTON_COUNT),
                  _pages_schema({}), _grid_schema({})):
-        schema = schema.extend({key: vol.Any("", validator) if isinstance(validator, selector.EntitySelector) else validator
+        schema = schema.extend({key: vol.Any("", validator) if isinstance(validator, selector.EntitySelector)
+                                else _threshold if validator is _THRESHOLD_SELECTOR else validator
                                 for key, validator in part.schema.items()})
     data = schema(value)
     for key, validator in schema.schema.items():
-        if isinstance(validator, vol.Any) and key.schema not in data:
+        if (isinstance(validator, vol.Any) or validator is _threshold) and key.schema not in data:
             data[key.schema] = ""
     topic = data[CONF_PANEL_TOPIC].rstrip("/")
     if not topic or len(topic) > 128 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_-" for c in topic):

@@ -2,7 +2,7 @@ blueprint:
   # Generated from pyproject.toml by tools/sync_project_version.py.
   name: WallDisplay MQTT Sync v1.4.0 (Contract 14)
   description: >-
-    Publish the panel hostname, clock, weather, rich media controls and favourites, configurable weather/media/buttons/About pages, dynamic footer button labels, and optional header measurement chips
+    Publish the panel hostname, clock, weather, rich media controls with the player's favourites and library, configurable weather/media/buttons/About pages, dynamic footer button labels, and optional header measurement chips
     to a WallDisplay panel over MQTT. Also maps panel button command topics to Home Assistant actions.
     IPv4 and IPv6 panels use the same topics and settings; authenticated screenshot previews
     support private IPv4 or IPv6 ULA through the passive integration companion.
@@ -74,6 +74,11 @@ blueprint:
       description: At most 48 UTF-8 bytes. Shows the installed firmware and MQTT contract.
       default: About
       selector: {text: {}}
+    tab_titles:
+      name: Show page titles on the tabs
+      description: Off shows icons only. Titles are shortened to about seven characters.
+      default: false
+      selector: {boolean: {}}
     grid1_label:
       name: Buttons page control 1 label
       description: Empty hides the control. At most 96 UTF-8 bytes.
@@ -223,71 +228,6 @@ blueprint:
       selector:
         entity:
           domain: switch
-    media_favorite1_label:
-      name: Media favourite 1 label
-      default: ""
-      selector: {text: {}}
-    media_favorite1_icon:
-      name: Media favourite 1 symbol
-      default: radio
-      selector: {select: {options: [none, radio, music, album, playlist, podcast]}}
-    media_favorite1_payload:
-      name: Media favourite 1 play-media payload
-      description: JSON service data for media_player.play_media, for example {"media_content_id":"https://radio.example/stream.mp3","media_content_type":"music"}.
-      default: ""
-      selector: {text: {multiline: true}}
-    media_favorite2_label:
-      name: Media favourite 2 label
-      default: ""
-      selector: {text: {}}
-    media_favorite2_icon:
-      name: Media favourite 2 symbol
-      default: radio
-      selector: {select: {options: [none, radio, music, album, playlist, podcast]}}
-    media_favorite2_payload:
-      name: Media favourite 2 play-media payload
-      description: JSON service data for media_player.play_media, for example {"media_content_id":"https://radio.example/stream.mp3","media_content_type":"music"}.
-      default: ""
-      selector: {text: {multiline: true}}
-    media_favorite3_label:
-      name: Media favourite 3 label
-      default: ""
-      selector: {text: {}}
-    media_favorite3_icon:
-      name: Media favourite 3 symbol
-      default: radio
-      selector: {select: {options: [none, radio, music, album, playlist, podcast]}}
-    media_favorite3_payload:
-      name: Media favourite 3 play-media payload
-      description: JSON service data for media_player.play_media, for example {"media_content_id":"https://radio.example/stream.mp3","media_content_type":"music"}.
-      default: ""
-      selector: {text: {multiline: true}}
-    media_favorite4_label:
-      name: Media favourite 4 label
-      default: ""
-      selector: {text: {}}
-    media_favorite4_icon:
-      name: Media favourite 4 symbol
-      default: radio
-      selector: {select: {options: [none, radio, music, album, playlist, podcast]}}
-    media_favorite4_payload:
-      name: Media favourite 4 play-media payload
-      description: JSON service data for media_player.play_media, for example {"media_content_id":"https://radio.example/stream.mp3","media_content_type":"music"}.
-      default: ""
-      selector: {text: {multiline: true}}
-    media_favorite5_label:
-      name: Media favourite 5 label
-      default: ""
-      selector: {text: {}}
-    media_favorite5_icon:
-      name: Media favourite 5 symbol
-      default: radio
-      selector: {select: {options: [none, radio, music, album, playlist, podcast]}}
-    media_favorite5_payload:
-      name: Media favourite 5 play-media payload
-      description: JSON service data for media_player.play_media, for example {"media_content_id":"https://radio.example/stream.mp3","media_content_type":"music"}.
-      default: ""
-      selector: {text: {multiline: true}}
     dim_after:
       name: Dim display after
       description: Seconds without touch or wake activity before dimming. Set to 0 to disable dimming and screen-off.
@@ -334,18 +274,40 @@ blueprint:
       selector:
         entity:
           domain: sensor
-    chip1_warn_above:
-      name: Chip 1 warning threshold (>)
-      default: 0
+    chip1_alert_above:
+      name: Chip 1 alert above
+      description: Optional. Leave empty to disable this limit.
+      default: ""
       selector:
         number:
           min: -1000
           max: 1000
           step: 0.1
           mode: box
-    chip1_alert_above:
-      name: Chip 1 alert threshold (>)
-      default: 0
+    chip1_warn_above:
+      name: Chip 1 warning above
+      description: Optional. Leave empty to disable this limit.
+      default: ""
+      selector:
+        number:
+          min: -1000
+          max: 1000
+          step: 0.1
+          mode: box
+    chip1_warn_below:
+      name: Chip 1 warning below
+      description: Optional. Leave empty to disable this limit.
+      default: ""
+      selector:
+        number:
+          min: -1000
+          max: 1000
+          step: 0.1
+          mode: box
+    chip1_alert_below:
+      name: Chip 1 alert below
+      description: Optional. Leave empty to disable this limit.
+      default: ""
       selector:
         number:
           min: -1000
@@ -359,18 +321,40 @@ blueprint:
       selector:
         entity:
           domain: sensor
-    chip2_warn_above:
-      name: Chip 2 warning threshold (>)
-      default: 0
+    chip2_alert_above:
+      name: Chip 2 alert above
+      description: Optional. Leave empty to disable this limit.
+      default: ""
       selector:
         number:
           min: -1000
           max: 1000
           step: 0.1
           mode: box
-    chip2_alert_above:
-      name: Chip 2 alert threshold (>)
-      default: 0
+    chip2_warn_above:
+      name: Chip 2 warning above
+      description: Optional. Leave empty to disable this limit.
+      default: ""
+      selector:
+        number:
+          min: -1000
+          max: 1000
+          step: 0.1
+          mode: box
+    chip2_warn_below:
+      name: Chip 2 warning below
+      description: Optional. Leave empty to disable this limit.
+      default: ""
+      selector:
+        number:
+          min: -1000
+          max: 1000
+          step: 0.1
+          mode: box
+    chip2_alert_below:
+      name: Chip 2 alert below
+      description: Optional. Leave empty to disable this limit.
+      default: ""
       selector:
         number:
           min: -1000
@@ -384,18 +368,40 @@ blueprint:
       selector:
         entity:
           domain: sensor
-    chip3_warn_above:
-      name: Chip 3 warning threshold (>)
-      default: 0
+    chip3_alert_above:
+      name: Chip 3 alert above
+      description: Optional. Leave empty to disable this limit.
+      default: ""
       selector:
         number:
           min: -1000
           max: 1000
           step: 0.1
           mode: box
-    chip3_alert_above:
-      name: Chip 3 alert threshold (>)
-      default: 0
+    chip3_warn_above:
+      name: Chip 3 warning above
+      description: Optional. Leave empty to disable this limit.
+      default: ""
+      selector:
+        number:
+          min: -1000
+          max: 1000
+          step: 0.1
+          mode: box
+    chip3_warn_below:
+      name: Chip 3 warning below
+      description: Optional. Leave empty to disable this limit.
+      default: ""
+      selector:
+        number:
+          min: -1000
+          max: 1000
+          step: 0.1
+          mode: box
+    chip3_alert_below:
+      name: Chip 3 alert below
+      description: Optional. Leave empty to disable this limit.
+      default: ""
       selector:
         number:
           min: -1000
@@ -409,18 +415,40 @@ blueprint:
       selector:
         entity:
           domain: sensor
-    chip4_warn_above:
-      name: Chip 4 warning threshold (>)
-      default: 0
+    chip4_alert_above:
+      name: Chip 4 alert above
+      description: Optional. Leave empty to disable this limit.
+      default: ""
       selector:
         number:
           min: -1000
           max: 1000
           step: 0.1
           mode: box
-    chip4_alert_above:
-      name: Chip 4 alert threshold (>)
-      default: 0
+    chip4_warn_above:
+      name: Chip 4 warning above
+      description: Optional. Leave empty to disable this limit.
+      default: ""
+      selector:
+        number:
+          min: -1000
+          max: 1000
+          step: 0.1
+          mode: box
+    chip4_warn_below:
+      name: Chip 4 warning below
+      description: Optional. Leave empty to disable this limit.
+      default: ""
+      selector:
+        number:
+          min: -1000
+          max: 1000
+          step: 0.1
+          mode: box
+    chip4_alert_below:
+      name: Chip 4 alert below
+      description: Optional. Leave empty to disable this limit.
+      default: ""
       selector:
         number:
           min: -1000
@@ -552,6 +580,7 @@ variables:
   media_title: !input media_title
   buttons_title: !input buttons_title
   about_title: !input about_title
+  tab_titles: !input tab_titles
   grid1_label: !input grid1_label
   grid1_state_entity: !input grid1_state_entity
   grid2_label: !input grid2_label
@@ -578,36 +607,29 @@ variables:
   irradiance_entity: !input irradiance_entity
   media_entity: !input media_entity
   media_power_switch: !input media_power_switch
-  media_favorite1_label: !input media_favorite1_label
-  media_favorite1_icon: !input media_favorite1_icon
-  media_favorite1_payload: !input media_favorite1_payload
-  media_favorite2_label: !input media_favorite2_label
-  media_favorite2_icon: !input media_favorite2_icon
-  media_favorite2_payload: !input media_favorite2_payload
-  media_favorite3_label: !input media_favorite3_label
-  media_favorite3_icon: !input media_favorite3_icon
-  media_favorite3_payload: !input media_favorite3_payload
-  media_favorite4_label: !input media_favorite4_label
-  media_favorite4_icon: !input media_favorite4_icon
-  media_favorite4_payload: !input media_favorite4_payload
-  media_favorite5_label: !input media_favorite5_label
-  media_favorite5_icon: !input media_favorite5_icon
-  media_favorite5_payload: !input media_favorite5_payload
   dim_after: !input dim_after
   screen_off_after: !input screen_off_after
   dim_brightness: !input dim_brightness
   chip1_sensor: !input chip1_sensor
-  chip1_warn_above: !input chip1_warn_above
   chip1_alert_above: !input chip1_alert_above
+  chip1_warn_above: !input chip1_warn_above
+  chip1_warn_below: !input chip1_warn_below
+  chip1_alert_below: !input chip1_alert_below
   chip2_sensor: !input chip2_sensor
-  chip2_warn_above: !input chip2_warn_above
   chip2_alert_above: !input chip2_alert_above
+  chip2_warn_above: !input chip2_warn_above
+  chip2_warn_below: !input chip2_warn_below
+  chip2_alert_below: !input chip2_alert_below
   chip3_sensor: !input chip3_sensor
-  chip3_warn_above: !input chip3_warn_above
   chip3_alert_above: !input chip3_alert_above
+  chip3_warn_above: !input chip3_warn_above
+  chip3_warn_below: !input chip3_warn_below
+  chip3_alert_below: !input chip3_alert_below
   chip4_sensor: !input chip4_sensor
-  chip4_warn_above: !input chip4_warn_above
   chip4_alert_above: !input chip4_alert_above
+  chip4_warn_above: !input chip4_warn_above
+  chip4_warn_below: !input chip4_warn_below
+  chip4_alert_below: !input chip4_alert_below
   chip_ok_color: !input chip_ok_color
   chip_warn_color: !input chip_warn_color
   chip_alert_color: !input chip_alert_color
@@ -750,21 +772,6 @@ triggers:
   - id: media_play
     trigger: mqtt
     topic: "{{ panel_topic }}/cmd/media/play"
-  - id: media_favorite1
-    trigger: mqtt
-    topic: "{{ panel_topic }}/cmd/media/favorite1"
-  - id: media_favorite2
-    trigger: mqtt
-    topic: "{{ panel_topic }}/cmd/media/favorite2"
-  - id: media_favorite3
-    trigger: mqtt
-    topic: "{{ panel_topic }}/cmd/media/favorite3"
-  - id: media_favorite4
-    trigger: mqtt
-    topic: "{{ panel_topic }}/cmd/media/favorite4"
-  - id: media_favorite5
-    trigger: mqtt
-    topic: "{{ panel_topic }}/cmd/media/favorite5"
 
   # Do not subscribe to the global state_changed event: it queues a run for
   # every entity in Home Assistant. Each optional footer button instead filters
@@ -859,6 +866,28 @@ triggers:
     event_type: state_changed
     event_data:
       entity_id: !input grid6_state_entity
+
+# Media players and sensors also report attribute-only updates (LMS every
+# few seconds); skip those that change nothing the panel shows.
+conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger.id in ['media', 'chip1', 'chip2', 'chip3', 'chip4'] %}
+        {% set old = trigger.event.data.old_state %}
+        {% set new = trigger.event.data.new_state %}
+        {% if old is none or new is none or old.state != new.state %}
+          true
+        {% elif trigger.id == 'media' %}
+          {% set keys = ['media_title', 'media_artist', 'media_album_name', 'source', 'volume_level', 'entity_picture', 'media_image_url'] %}
+          {% set ns = namespace(changed=false) %}
+          {% for key in keys if old.attributes.get(key) != new.attributes.get(key) %}{% set ns.changed = true %}{% endfor %}
+          {{ ns.changed }}
+        {% else %}
+          {{ old.attributes.get('unit_of_measurement') != new.attributes.get('unit_of_measurement') }}
+        {% endif %}
+      {% else %}
+        true
+      {% endif %}
 
 actions:
   - choose:
@@ -977,7 +1006,7 @@ actions:
               topic: "{{ panel_topic }}/set/pages"
               qos: 1
               retain: true
-              payload: "{{ {'pages': [page1, page2, page3, page4, page5] | reject('equalto', 'none') | list, 'default_page': default_page, 'titles': {'weather': weather_title, 'media': media_title, 'buttons': buttons_title, 'about': about_title}} | tojson }}"
+              payload: "{{ {'pages': [page1, page2, page3, page4, page5] | reject('equalto', 'none') | list, 'default_page': default_page, 'titles': {'weather': weather_title, 'media': media_title, 'buttons': buttons_title, 'about': about_title}, 'tab_titles': tab_titles} | tojson }}"
           - action: mqtt.publish
             data:
               topic: "{{ panel_topic }}/set/name"
@@ -990,26 +1019,15 @@ actions:
               qos: 1
               retain: true
               payload: "{{ {'version': blueprint_version, 'contract': panel_contract_version} | tojson }}"
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite1/label", qos: 1, retain: true, payload: "{{ media_favorite1_label }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite1/icon", qos: 1, retain: true, payload: "{{ media_favorite1_icon }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite2/label", qos: 1, retain: true, payload: "{{ media_favorite2_label }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite2/icon", qos: 1, retain: true, payload: "{{ media_favorite2_icon }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite3/label", qos: 1, retain: true, payload: "{{ media_favorite3_label }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite3/icon", qos: 1, retain: true, payload: "{{ media_favorite3_icon }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite4/label", qos: 1, retain: true, payload: "{{ media_favorite4_label }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite4/icon", qos: 1, retain: true, payload: "{{ media_favorite4_icon }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite5/label", qos: 1, retain: true, payload: "{{ media_favorite5_label }}"}
-          - action: mqtt.publish
-            data: {topic: "{{ panel_topic }}/set/media/favorite5/icon", qos: 1, retain: true, payload: "{{ media_favorite5_icon }}"}
+          # Panel favourites were replaced by the player's favourites in
+          # the library; clear their retained contract-13 topics.
+          - repeat:
+              for_each: "{{ range(1, 6) | map('string') | list }}"
+              sequence:
+                - action: mqtt.publish
+                  data: {topic: "{{ panel_topic }}/set/media/favorite{{ repeat.item }}/label", qos: 1, retain: true, payload: ""}
+                - action: mqtt.publish
+                  data: {topic: "{{ panel_topic }}/set/media/favorite{{ repeat.item }}/icon", qos: 1, retain: true, payload: ""}
           - action: mqtt.publish
             data:
               topic: "{{ panel_topic }}/set/display_power"
@@ -1109,8 +1127,8 @@ actions:
                 {% set raw = states(chip1_sensor) %}
                 {% set val = raw | float(default=none) %}
                 {% if val is number %}
-                  {% if val > chip1_alert_above %}{{ chip_alert_color }}
-                  {% elif val > chip1_warn_above %}{{ chip_warn_color }}
+                  {% if (chip1_alert_above is number and val > chip1_alert_above) or (chip1_alert_below is number and val < chip1_alert_below) %}{{ chip_alert_color }}
+                  {% elif (chip1_warn_above is number and val > chip1_warn_above) or (chip1_warn_below is number and val < chip1_warn_below) %}{{ chip_warn_color }}
                   {% else %}{{ chip_ok_color }}{% endif %}
                 {% else %}{{ chip_neutral_color }}{% endif %}
           - action: mqtt.publish
@@ -1128,8 +1146,8 @@ actions:
                 {% set raw = states(chip2_sensor) %}
                 {% set val = raw | float(default=none) %}
                 {% if val is number %}
-                  {% if val > chip2_alert_above %}{{ chip_alert_color }}
-                  {% elif val > chip2_warn_above %}{{ chip_warn_color }}
+                  {% if (chip2_alert_above is number and val > chip2_alert_above) or (chip2_alert_below is number and val < chip2_alert_below) %}{{ chip_alert_color }}
+                  {% elif (chip2_warn_above is number and val > chip2_warn_above) or (chip2_warn_below is number and val < chip2_warn_below) %}{{ chip_warn_color }}
                   {% else %}{{ chip_ok_color }}{% endif %}
                 {% else %}{{ chip_neutral_color }}{% endif %}
           - action: mqtt.publish
@@ -1147,8 +1165,8 @@ actions:
                 {% set raw = states(chip3_sensor) %}
                 {% set val = raw | float(default=none) %}
                 {% if val is number %}
-                  {% if val > chip3_alert_above %}{{ chip_alert_color }}
-                  {% elif val > chip3_warn_above %}{{ chip_warn_color }}
+                  {% if (chip3_alert_above is number and val > chip3_alert_above) or (chip3_alert_below is number and val < chip3_alert_below) %}{{ chip_alert_color }}
+                  {% elif (chip3_warn_above is number and val > chip3_warn_above) or (chip3_warn_below is number and val < chip3_warn_below) %}{{ chip_warn_color }}
                   {% else %}{{ chip_ok_color }}{% endif %}
                 {% else %}{{ chip_neutral_color }}{% endif %}
           - action: mqtt.publish
@@ -1166,8 +1184,8 @@ actions:
                 {% set raw = states(chip4_sensor) %}
                 {% set val = raw | float(default=none) %}
                 {% if val is number %}
-                  {% if val > chip4_alert_above %}{{ chip_alert_color }}
-                  {% elif val > chip4_warn_above %}{{ chip_warn_color }}
+                  {% if (chip4_alert_above is number and val > chip4_alert_above) or (chip4_alert_below is number and val < chip4_alert_below) %}{{ chip_alert_color }}
+                  {% elif (chip4_warn_above is number and val > chip4_warn_above) or (chip4_warn_below is number and val < chip4_warn_below) %}{{ chip_warn_color }}
                   {% else %}{{ chip_ok_color }}{% endif %}
                 {% else %}{{ chip_neutral_color }}{% endif %}
 
@@ -1196,6 +1214,13 @@ actions:
             data:
               type: daily
             response_variable: daily_forecast
+          - action: weather.get_forecasts
+            target:
+              entity_id: !input weather_entity
+            data:
+              type: hourly
+            response_variable: hourly_forecast
+            continue_on_error: true
           - action: recorder.get_statistics
             data:
               statistic_ids:
@@ -1206,6 +1231,30 @@ actions:
               types: [mean]
             response_variable: temperature_history
             continue_on_error: true
+          - if: "{{ rainfall_entity | length > 0 }}"
+            then:
+              - action: recorder.get_statistics
+                data:
+                  statistic_ids:
+                    - "{{ rainfall_entity }}"
+                  start_time: "{{ (now() - timedelta(hours=25)).isoformat() }}"
+                  end_time: "{{ now().isoformat() }}"
+                  period: hour
+                  types: [change, mean]
+                response_variable: rain_statistics
+                continue_on_error: true
+          - if: "{{ pressure_entity | length > 0 }}"
+            then:
+              - action: recorder.get_statistics
+                data:
+                  statistic_ids:
+                    - "{{ pressure_entity }}"
+                  start_time: "{{ (now() - timedelta(hours=25)).isoformat() }}"
+                  end_time: "{{ now().isoformat() }}"
+                  period: hour
+                  types: [mean]
+                response_variable: pressure_statistics
+                continue_on_error: true
           - action: mqtt.publish
             data:
               topic: "{{ panel_topic }}/set/weather"
@@ -1225,15 +1274,59 @@ actions:
                 {% set rainfall_unit = state_attr(rainfall_entity, 'unit_of_measurement') if rainfall_entity | length > 0 else state_attr(weather_entity, 'precipitation_unit') %}
                 {% set irradiance = states(irradiance_entity) if irradiance_entity | length > 0 else state_attr(weather_entity, 'irradiance') %}
                 {% set irradiance_unit = state_attr(irradiance_entity, 'unit_of_measurement') if irradiance_entity | length > 0 else state_attr(weather_entity, 'irradiance_unit') %}
-                {% set ns = namespace(days=[], trend=[]) %}
+                {% set hourly = (hourly_forecast | default({}, true)).get(weather_entity, {}).get('forecast', []) %}
+                {% set rain_stats = (rain_statistics | default({}, true)).get('statistics', {}).get(rainfall_entity, []) %}
+                {% set pressure_stats = (pressure_statistics | default({}, true)).get('statistics', {}).get(pressure_entity, []) %}
+                {% set pressure_unit = (state_attr(pressure_entity, 'unit_of_measurement') if pressure_entity | length > 0 else state_attr(weather_entity, 'pressure_unit')) | default('hPa', true) %}
+                {% set ns = namespace(days=[], trend=[], starts=[], day_start=none, ahead=[], rain=[], past=[], hour_rain=0, pressure_past=[], pressure_ahead=[], hour_pressure=none, pressure_known=false, pressure_shifted=[], pressure_first=none) %}
                 {% for item in history %}
                   {% if item.mean is number %}
                     {% set ns.trend = ns.trend + [item.mean] %}
+                    {% set ns.starts = ns.starts + [as_timestamp(item.start, 0)] %}
                   {% endif %}
                 {% endfor %}
                 {% if temp is number and (ns.trend | count == 0 or ns.trend[-1] != temp) %}
                   {% set ns.trend = ns.trend + [temp] %}
+                  {% set ns.starts = ns.starts + [as_timestamp(now())] %}
                 {% endif %}
+                {% set starts = ns.starts[-25:] %}
+                {% set midnight = as_timestamp(today_at('00:00')) %}
+                {% for index in range(1, starts | count) %}
+                  {% if ns.day_start is none and starts[index - 1] > 0 and starts[index - 1] < midnight and midnight <= starts[index] %}
+                    {% set ns.day_start = index %}
+                  {% endif %}
+                {% endfor %}
+                {% for start in starts %}
+                  {% set ns.hour_rain = 0 %}
+                  {% for item in rain_stats if as_timestamp(item.start, 0) == start %}
+                    {% set value = item.change if item.change is number else item.mean %}
+                    {% set ns.hour_rain = [value | float(0), 0] | max %}
+                  {% endfor %}
+                  {% set ns.past = ns.past + [ns.hour_rain] %}
+                  {% set ns.hour_pressure = none %}
+                  {% for item in pressure_stats if item.mean is number and as_timestamp(item.start, 0) == start %}
+                    {% set ns.hour_pressure = item.mean %}
+                    {% set ns.pressure_known = true %}
+                  {% endfor %}
+                  {% set ns.pressure_past = ns.pressure_past + [ns.hour_pressure] %}
+                {% endfor %}
+                {% if ns.pressure_known and ns.pressure_past[-1] is none %}
+                  {% set ns.pressure_past = ns.pressure_past[:-1] + [pressure | float(none)] %}
+                {% endif %}
+                {% set now_ts = as_timestamp(now()) %}
+                {% for item in hourly %}
+                  {% if ns.ahead | count < 12 and item.temperature is number and as_timestamp(item.datetime, 0) > now_ts %}
+                    {% set ns.ahead = ns.ahead + [item.temperature] %}
+                    {% set ns.rain = ns.rain + [[item.precipitation, 0] | max if item.precipitation is number else 0] %}
+                    {% set ns.pressure_ahead = ns.pressure_ahead + [item.pressure if item.pressure is number else none] %}
+                  {% endif %}
+                {% endfor %}
+                {# Forecasts give sea-level pressure, a station sensor its own; continue from the current value. #}
+                {% for value in ns.pressure_ahead if value is number and ns.pressure_first is none %}{% set ns.pressure_first = value %}{% endfor %}
+                {% set pressure_now = ns.pressure_past[-1] if ns.pressure_past | count > 0 else none %}
+                {% for value in ns.pressure_ahead %}
+                  {% set ns.pressure_shifted = ns.pressure_shifted + [((value + pressure_now - ns.pressure_first) | round(2)) if value is number and pressure_now is number else value] %}
+                {% endfor %}
                 {% for item in forecast[1:4] %}
                   {% set ns.days = ns.days + [{
                     'day': as_datetime(item.datetime).strftime('%a'),
@@ -1254,6 +1347,14 @@ actions:
                   'irradiance': irradiance | float(none),
                   'irradiance_unit': irradiance_unit | default('', true),
                   'trend': ns.trend[-25:],
+                  'trend_day_start': ns.day_start,
+                  'trend_forecast': ns.ahead if ns.trend | count > 0 else [],
+                  'rain_forecast': ns.rain if ns.trend | count > 0 else [],
+                  'rain_history': ns.past if rain_stats | count > 0 else [],
+                  'pressure_trend': ns.pressure_past if ns.pressure_known else [],
+                  'pressure_forecast': ns.pressure_shifted if ns.pressure_known else [],
+                  'pressure_unit': pressure_unit,
+                  'rain_forecast_unit': state_attr(weather_entity, 'precipitation_unit') | default('mm', true),
                   'forecast': ns.days
                 } | tojson }}
 
@@ -1309,9 +1410,9 @@ actions:
                 {% set raw = states(chip1_sensor) %}
                 {% set val = raw | float(default=none) %}
                 {% if val is number %}
-                  {% if val > chip1_alert_above %}
+                  {% if (chip1_alert_above is number and val > chip1_alert_above) or (chip1_alert_below is number and val < chip1_alert_below) %}
                     {{ chip_alert_color }}
-                  {% elif val > chip1_warn_above %}
+                  {% elif (chip1_warn_above is number and val > chip1_warn_above) or (chip1_warn_below is number and val < chip1_warn_below) %}
                     {{ chip_warn_color }}
                   {% else %}
                     {{ chip_ok_color }}
@@ -1341,9 +1442,9 @@ actions:
                 {% set raw = states(chip2_sensor) %}
                 {% set val = raw | float(default=none) %}
                 {% if val is number %}
-                  {% if val > chip2_alert_above %}
+                  {% if (chip2_alert_above is number and val > chip2_alert_above) or (chip2_alert_below is number and val < chip2_alert_below) %}
                     {{ chip_alert_color }}
-                  {% elif val > chip2_warn_above %}
+                  {% elif (chip2_warn_above is number and val > chip2_warn_above) or (chip2_warn_below is number and val < chip2_warn_below) %}
                     {{ chip_warn_color }}
                   {% else %}
                     {{ chip_ok_color }}
@@ -1373,9 +1474,9 @@ actions:
                 {% set raw = states(chip3_sensor) %}
                 {% set val = raw | float(default=none) %}
                 {% if val is number %}
-                  {% if val > chip3_alert_above %}
+                  {% if (chip3_alert_above is number and val > chip3_alert_above) or (chip3_alert_below is number and val < chip3_alert_below) %}
                     {{ chip_alert_color }}
-                  {% elif val > chip3_warn_above %}
+                  {% elif (chip3_warn_above is number and val > chip3_warn_above) or (chip3_warn_below is number and val < chip3_warn_below) %}
                     {{ chip_warn_color }}
                   {% else %}
                     {{ chip_ok_color }}
@@ -1405,9 +1506,9 @@ actions:
                 {% set raw = states(chip4_sensor) %}
                 {% set val = raw | float(default=none) %}
                 {% if val is number %}
-                  {% if val > chip4_alert_above %}
+                  {% if (chip4_alert_above is number and val > chip4_alert_above) or (chip4_alert_below is number and val < chip4_alert_below) %}
                     {{ chip_alert_color }}
-                  {% elif val > chip4_warn_above %}
+                  {% elif (chip4_warn_above is number and val > chip4_warn_above) or (chip4_warn_below is number and val < chip4_warn_below) %}
                     {{ chip_warn_color }}
                   {% else %}
                     {{ chip_ok_color }}
@@ -1533,16 +1634,19 @@ actions:
         sequence:
           - variables:
               browse_request: "{{ trigger.payload | from_json(default={}) }}"
+              browse_valid: >-
+                {{ media_entity | length > 0 and browse_request is mapping
+                   and 0 <= (browse_request.get('offset', 0) | int(-1)) <= 10000
+                   and (browse_request.get('media_content_type') is none
+                     or (browse_request.get('media_content_type') is string
+                       and browse_request.get('media_content_type') | length <= 64))
+                   and (browse_request.get('media_content_id') is none
+                     or (browse_request.get('media_content_id') is string
+                       and browse_request.get('media_content_id') | length <= 256)) }}
           - choose:
               - conditions: >-
-                  {{ media_entity | length > 0 and browse_request is mapping
-                     and 0 <= (browse_request.get('offset', 0) | int(-1)) <= 10000
-                     and (browse_request.get('media_content_type') is none
-                       or (browse_request.get('media_content_type') is string
-                         and browse_request.get('media_content_type') | length <= 64))
-                     and (browse_request.get('media_content_id') is none
-                       or (browse_request.get('media_content_id') is string
-                         and browse_request.get('media_content_id') | length <= 256)) }}
+                  {{ browse_valid and not (browse_request.get('media_content_type') == 'favorites'
+                     and browse_request.get('media_content_id') == 'favorites') }}
                 sequence:
                   - action: media_player.browse_media
                     target: {entity_id: "{{ media_entity }}"}
@@ -1560,7 +1664,8 @@ actions:
                       {% endif %}
                     response_variable: media_browse_response
                     continue_on_error: true
-                  - action: mqtt.publish
+                  - &browse_publish
+                    action: mqtt.publish
                     data:
                       topic: "{{ panel_topic }}/set/media/browse"
                       qos: 1
@@ -1571,12 +1676,15 @@ actions:
                         {%- set children = tree.get('children', []) if tree is mapping else (tree.children | default([], true)) -%}
                         {%- set request = browse_request -%}
                         {%- set offset = [0, request.get('offset', 0) | int(0)] | max -%}
+                        {#- Favourites have their own button on the panel. -#}
+                        {%- set hide_favorites = not request.get('media_content_type') and not request.get('media_content_id') -%}
                         {%- set available = namespace(items=[]) -%}
                         {%- for item in children -%}
                           {%- set item_title = item.get('title', '') if item is mapping else (item.title | default('')) -%}
                           {%- set item_type = item.get('media_content_type', '') if item is mapping else (item.media_content_type | default('')) -%}
                           {%- set item_id = item.get('media_content_id', '') if item is mapping else (item.media_content_id | default('')) -%}
-                          {%- if item_title is string and item_title and item_type is string and item_type and item_type | length <= 64 and item_id is string and item_id and item_id | length <= 256 -%}
+                          {%- set item_class = item.get('media_class', '') if item is mapping else (item.media_class | default('')) -%}
+                          {%- if item_title is string and item_title and item_type is string and item_type and item_type | length <= 64 and item_id is string and item_id and item_id | length <= 256 and not (hide_favorites and item_type == 'favorites') -%}
                             {%- set candidate = {
                               'title': item_title[:79],
                               'media_content_type': item_type,
@@ -1584,19 +1692,26 @@ actions:
                               'can_expand': (item.get('can_expand', false) if item is mapping else (item.can_expand | default(false))) | bool,
                               'can_play': (item.get('can_play', false) if item is mapping else (item.can_play | default(false))) | bool
                             } -%}
+                            {%- if item_class is string and 0 < item_class | length <= 23 -%}
+                              {%- set candidate = dict(candidate, media_class=item_class) -%}
+                            {%- endif -%}
                             {%- if candidate | tojson | length <= 1400 -%}
                               {%- set available.items = available.items + [candidate] -%}
                             {%- endif -%}
                           {%- endif -%}
                         {%- endfor -%}
+                        {%- set children_class = (tree.get('children_media_class', '') if tree is mapping else (tree.children_media_class | default(''))) | default('', true) -%}
+                        {%- set header = {
+                          'title': ((tree.get('title', 'Browse media') if tree is mapping else (tree.title | default('Browse media'))) | string)[:79],
+                          'offset': offset,
+                          'total': available.items | length
+                        } -%}
+                        {%- if children_class is string and 0 < children_class | length <= 23 -%}
+                          {%- set header = dict(header, children_media_class=children_class) -%}
+                        {%- endif -%}
                         {%- set result = namespace(items=[], full=false) -%}
                         {%- for item in available.items[offset:offset + 8] -%}
-                          {%- set trial = {
-                            'title': ((tree.get('title', 'Browse media') if tree is mapping else (tree.title | default('Browse media'))) | string)[:79],
-                            'offset': offset,
-                            'total': available.items | length,
-                            'items': result.items + [item]
-                          } -%}
+                          {%- set trial = dict(header, items=result.items + [item]) -%}
                           {%- if not result.full and trial | tojson | length <= 1800 -%}
                             {%- set result.items = result.items + [item] -%}
                           {%- else -%}
@@ -1606,13 +1721,44 @@ actions:
                         {%- if tree is not mapping or 'children' not in tree -%}
                           {{ {'title': 'Browse media', 'offset': 0, 'total': 0, 'items': [], 'error': 'Unable to browse this media player'} | tojson }}
                         {%- else -%}
-                          {{ {
-                            'title': (tree.get('title', 'Browse media') | string)[:79],
-                            'offset': offset,
-                            'total': available.items | length,
-                            'items': result.items
-                          } | tojson }}
+                          {{ dict(header, items=result.items) | tojson }}
                         {%- endif -%}
+              # The panel's Favourites button: open the player's own folder.
+              - conditions: >-
+                  {{ browse_valid and browse_request.get('media_content_type') == 'favorites'
+                     and browse_request.get('media_content_id') == 'favorites' }}
+                sequence:
+                  - action: media_player.browse_media
+                    target: {entity_id: "{{ media_entity }}"}
+                    data: {}
+                    response_variable: favorites_root
+                    continue_on_error: true
+                  - variables:
+                      favorites_folder: >-
+                        {% set response = favorites_root | default({}, true) %}
+                        {% set tree = response.get(media_entity, response) if response is mapping else {} %}
+                        {% set found = namespace(folder={}) %}
+                        {% for item in (tree.get('children', []) if tree is mapping else []) %}
+                          {% if not found.folder and item is mapping and item.get('media_content_type') == 'favorites' %}
+                            {% set found.folder = {'media_content_type': item.get('media_content_type'), 'media_content_id': item.get('media_content_id', '')} %}
+                          {% endif %}
+                        {% endfor %}
+                        {{ found.folder }}
+                  - if: "{{ not favorites_folder }}"
+                    then:
+                      - action: mqtt.publish
+                        data:
+                          topic: "{{ panel_topic }}/set/media/browse"
+                          qos: 1
+                          retain: false
+                          payload: '{"title":"Favourites","offset":0,"total":0,"items":[],"error":"This player has no favourites"}'
+                      - stop: The media player has no favourites folder
+                  - action: media_player.browse_media
+                    target: {entity_id: "{{ media_entity }}"}
+                    data: "{{ favorites_folder }}"
+                    response_variable: media_browse_response
+                    continue_on_error: true
+                  - *browse_publish
             default:
               - action: mqtt.publish
                 data:
@@ -1673,28 +1819,3 @@ actions:
               volume_level: >-
                 {% set volume = trigger.payload | float(0) %}
                 {{ 0 if volume < 0 else 1 if volume > 100 else volume / 100 }}
-      - conditions: "{{ trigger.id == 'media_favorite1' and media_favorite1_label | length > 0 and media_favorite1_payload | length > 0 }}"
-        sequence:
-          - action: media_player.play_media
-            target: {entity_id: "{{ media_entity }}"}
-            data: "{{ media_favorite1_payload | from_json }}"
-      - conditions: "{{ trigger.id == 'media_favorite2' and media_favorite2_label | length > 0 and media_favorite2_payload | length > 0 }}"
-        sequence:
-          - action: media_player.play_media
-            target: {entity_id: "{{ media_entity }}"}
-            data: "{{ media_favorite2_payload | from_json }}"
-      - conditions: "{{ trigger.id == 'media_favorite3' and media_favorite3_label | length > 0 and media_favorite3_payload | length > 0 }}"
-        sequence:
-          - action: media_player.play_media
-            target: {entity_id: "{{ media_entity }}"}
-            data: "{{ media_favorite3_payload | from_json }}"
-      - conditions: "{{ trigger.id == 'media_favorite4' and media_favorite4_label | length > 0 and media_favorite4_payload | length > 0 }}"
-        sequence:
-          - action: media_player.play_media
-            target: {entity_id: "{{ media_entity }}"}
-            data: "{{ media_favorite4_payload | from_json }}"
-      - conditions: "{{ trigger.id == 'media_favorite5' and media_favorite5_label | length > 0 and media_favorite5_payload | length > 0 }}"
-        sequence:
-          - action: media_player.play_media
-            target: {entity_id: "{{ media_entity }}"}
-            data: "{{ media_favorite5_payload | from_json }}"

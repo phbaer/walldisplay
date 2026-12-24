@@ -1,5 +1,7 @@
 #include "walldisplay/media_widget.h"
+#include "walldisplay/media_artwork.h"
 #include "walldisplay/panel_component.hpp"
+#include "walldisplay/ui_theme.h"
 
 #include "cJSON.h"
 #include "esp_lvgl_port.h"
@@ -11,11 +13,10 @@
 
 namespace {
 
-constexpr uint32_t kControlColor = 0x1A1F26;
-constexpr uint32_t kBorderColor = 0x252B33;
-constexpr uint32_t kTextColor = 0xF2F2F2;
-constexpr uint32_t kMutedTextColor = 0xA4ACB8;
 constexpr int kMediaFieldMax = 96;
+constexpr int32_t kArtwork = MEDIA_ARTWORK_SIZE;
+constexpr int32_t kTextX = kArtwork + 14;
+constexpr int32_t kTextWidth = UI_CONTENT_WIDTH - 2 * 12 - kTextX - MEDIA_WIDGET_SIDE_RESERVE;
 
 void normalize_text(char *text) {
     char *read = text;
@@ -50,66 +51,83 @@ public:
     esp_err_t create(lv_obj_t *page) {
         if (page == nullptr) return ESP_ERR_INVALID_ARG;
         page_ = page;
+        /* The cover and its text form one row that the page places. */
+        row_ = lv_obj_create(page_);
+        lv_obj_remove_style_all(row_);
+        lv_obj_set_size(row_, kTextX + kTextWidth, kArtwork);
+        lv_obj_remove_flag(row_, (lv_obj_flag_t) (LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+        /* Title and details are centred against the cover. */
+        const int32_t title_height = 2 * lv_font_get_line_height(font_ui_16());
+        const int32_t detail_height = 3 * lv_font_get_line_height(font_ui_13());
+        const int32_t text_top = LV_MAX(0, (kArtwork - (title_height + 4 + detail_height)) / 2);
 
-        value_label_ = lv_label_create(page_);
-        lv_label_set_text(value_label_, "Waiting for media...");
-        lv_obj_set_width(value_label_, 226);
-        lv_label_set_long_mode(value_label_, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_font(value_label_, &ui_font_noto_16, 0);
-        lv_obj_set_style_text_color(value_label_, lv_color_hex(kTextColor), 0);
-        lv_obj_align(value_label_, LV_ALIGN_TOP_LEFT, 146, 4);
+        /* Title in the large font; artist, album and source as muted lines.
+         * The play/pause icon already shows the playback state. */
+        title_label_ = lv_label_create(row_);
+        lv_label_set_text(title_label_, "Waiting for media...");
+        lv_obj_set_size(title_label_, kTextWidth, title_height);
+        lv_label_set_long_mode(title_label_, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_font(title_label_, font_ui_16(), 0);
+        lv_obj_set_style_text_color(title_label_, lv_color_hex(UI_COLOR_TEXT), 0);
+        lv_obj_align(title_label_, LV_ALIGN_TOP_LEFT, kTextX, text_top);
 
-        placeholder_ = lv_obj_create(page_);
+        detail_label_ = lv_label_create(row_);
+        lv_label_set_text(detail_label_, "");
+        lv_obj_set_size(detail_label_, kTextWidth, detail_height);
+        lv_label_set_long_mode(detail_label_, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_font(detail_label_, font_ui_13(), 0);
+        lv_obj_set_style_text_color(detail_label_, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
+        lv_obj_align(detail_label_, LV_ALIGN_TOP_LEFT, kTextX, text_top + title_height + 4);
+
+        placeholder_ = lv_obj_create(row_);
         lv_obj_remove_style_all(placeholder_);
-        lv_obj_set_size(placeholder_, 136, 136);
-        lv_obj_set_style_bg_color(placeholder_, lv_color_hex(kControlColor), 0);
+        lv_obj_set_size(placeholder_, kArtwork, kArtwork);
+        lv_obj_set_style_bg_color(placeholder_, lv_color_hex(UI_COLOR_CONTROL), 0);
         lv_obj_set_style_bg_opa(placeholder_, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(placeholder_, 1, 0);
-        lv_obj_set_style_border_color(placeholder_, lv_color_hex(kBorderColor), 0);
         lv_obj_set_style_radius(placeholder_, 10, 0);
         lv_obj_align(placeholder_, LV_ALIGN_TOP_LEFT, 0, 0);
+        lv_obj_remove_flag(placeholder_, LV_OBJ_FLAG_CLICKABLE);
 
-        lv_obj_t *symbol = lv_label_create(placeholder_);
-        lv_label_set_text(symbol, LV_SYMBOL_AUDIO);
-        lv_obj_set_style_text_font(symbol, &lv_font_montserrat_14, 0);
-        lv_obj_set_style_text_color(symbol, lv_color_hex(kMutedTextColor), 0);
+        lv_obj_t *symbol = create_icon_label(placeholder_, UI_ICON_MUSIC, UI_COLOR_TEXT_MUTED);
         lv_obj_center(symbol);
 
-        artwork_ = lv_image_create(page_);
-        lv_obj_set_size(artwork_, 136, 136);
+        artwork_ = lv_image_create(row_);
+        lv_obj_set_size(artwork_, kArtwork, kArtwork);
         lv_obj_align(artwork_, LV_ALIGN_TOP_LEFT, 0, 0);
         lv_obj_add_flag(artwork_, LV_OBJ_FLAG_HIDDEN);
         return ESP_OK;
     }
 
     void set_play_label(lv_obj_t *play_label) { play_label_ = play_label; }
+    void set_top(int32_t y) { if (row_ != nullptr) lv_obj_set_y(row_, y); }
 
     esp_err_t update(const char *payload) override {
-        if (payload == nullptr || value_label_ == nullptr) return ESP_ERR_INVALID_ARG;
+        if (payload == nullptr || title_label_ == nullptr) return ESP_ERR_INVALID_ARG;
         cJSON *root = cJSON_Parse(payload);
         if (!cJSON_IsObject(root)) {
-            const esp_err_t result = set_text(payload, false, false);
+            const esp_err_t result = set_text(payload, "", false, false);
             cJSON_Delete(root);
             return result;
         }
 
         const cJSON *title = cJSON_GetObjectItemCaseSensitive(root, "title");
-        const cJSON *artist = cJSON_GetObjectItemCaseSensitive(root, "artist");
-        const cJSON *album = cJSON_GetObjectItemCaseSensitive(root, "album");
-        const cJSON *source = cJSON_GetObjectItemCaseSensitive(root, "source");
         const cJSON *state = cJSON_GetObjectItemCaseSensitive(root, "state");
-        char text[384];
-        std::snprintf(text, sizeof(text), "%.*s%s%.*s%s%.*s%s%.*s%s%.*s",
-                      kMediaFieldMax, cJSON_IsString(title) ? title->valuestring : "Media idle",
-                      cJSON_IsString(artist) ? "\n" : "", kMediaFieldMax, cJSON_IsString(artist) ? artist->valuestring : "",
-                      cJSON_IsString(album) && album->valuestring[0] ? "\n" : "", kMediaFieldMax,
-                      cJSON_IsString(album) ? album->valuestring : "", cJSON_IsString(source) && source->valuestring[0] ? "\n" : "",
-                      kMediaFieldMax, cJSON_IsString(source) ? source->valuestring : "", cJSON_IsString(state) ? "\n" : "",
-                      kMediaFieldMax, cJSON_IsString(state) ? state->valuestring : "");
-        normalize_text(text);
+        char title_text[kMediaFieldMax + 1];
+        std::snprintf(title_text, sizeof(title_text), "%s",
+                      cJSON_IsString(title) && title->valuestring[0] ? title->valuestring : "Nothing playing");
+        char details[3 * (kMediaFieldMax + 1)] = "";
+        static const char *const detail_keys[] = {"artist", "album", "source"};
+        for (const char *key : detail_keys) {
+            const cJSON *value = cJSON_GetObjectItemCaseSensitive(root, key);
+            if (!cJSON_IsString(value) || value->valuestring[0] == '\0') continue;
+            const size_t used = std::strlen(details);
+            std::snprintf(details + used, sizeof(details) - used, "%s%.*s", used ? "\n" : "", kMediaFieldMax, value->valuestring);
+        }
+        normalize_text(title_text);
+        normalize_text(details);
         const bool playing = cJSON_IsString(state) && std::strcmp(state->valuestring, "playing") == 0;
         cJSON_Delete(root);
-        return set_text(text, playing, true);
+        return set_text(title_text, details, playing, true);
     }
 
     void set_visible(bool visible) override {
@@ -140,16 +158,19 @@ public:
     }
 
 private:
-    esp_err_t set_text(const char *text, bool playing, bool update_play_icon) {
+    esp_err_t set_text(const char *title, const char *details, bool playing, bool update_play_icon) {
         if (!lvgl_port_lock(0)) return ESP_FAIL;
-        lv_label_set_text(value_label_, text);
-        if (update_play_icon && play_label_ != nullptr) lv_label_set_text(play_label_, playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+        lv_label_set_text(title_label_, title);
+        lv_label_set_text(detail_label_, details);
+        if (update_play_icon && play_label_ != nullptr) lv_label_set_text(play_label_, playing ? UI_ICON_PAUSE : UI_ICON_PLAY);
         lvgl_port_unlock();
         return ESP_OK;
     }
 
     lv_obj_t *page_ = nullptr;
-    lv_obj_t *value_label_ = nullptr;
+    lv_obj_t *row_ = nullptr;
+    lv_obj_t *title_label_ = nullptr;
+    lv_obj_t *detail_label_ = nullptr;
     lv_obj_t *play_label_ = nullptr;
     lv_obj_t *artwork_ = nullptr;
     lv_obj_t *placeholder_ = nullptr;
@@ -177,6 +198,10 @@ extern "C" void media_widget_destroy(media_widget_t *widget) {
 
 extern "C" void media_widget_set_play_label(media_widget_t *widget, lv_obj_t *play_label) {
     if (widget != nullptr) widget->implementation.set_play_label(play_label);
+}
+
+extern "C" void media_widget_set_top(media_widget_t *widget, int32_t y) {
+    if (widget != nullptr) widget->implementation.set_top(y);
 }
 
 extern "C" esp_err_t media_widget_update(media_widget_t *widget, const char *payload) {

@@ -27,6 +27,8 @@ display:
   media_title: Media
   buttons_title: Buttons
   about_title: About
+  # Show page titles under the tab icons (icons only by default).
+  tab_titles: false
 
 security:
   # Generate a distinct token per panel; empty disables the screenshot server.

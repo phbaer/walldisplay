@@ -13,7 +13,6 @@
         "menu_options": {
           "basic": "Panel and media player",
           "display": "Display and weather",
-          "favorites": "Media favourites",
           "chips": "Measurement chips",
           "footer": "Footer buttons",
           "finish": "Finish setup",
@@ -58,26 +57,6 @@
           "screenshot_preview_only": "Preview only: keep synchronization in the MQTT Sync blueprint"
         }
       },
-      "favorites": {
-        "title": "Media favourites",
-        "data": {
-          "favorite1_label": "Favourite 1 label",
-          "favorite1_icon": "Favourite 1 symbol",
-          "favorite1_payload": "Favourite 1 play-media JSON payload",
-          "favorite2_label": "Favourite 2 label",
-          "favorite2_icon": "Favourite 2 symbol",
-          "favorite2_payload": "Favourite 2 play-media JSON payload",
-          "favorite3_label": "Favourite 3 label",
-          "favorite3_icon": "Favourite 3 symbol",
-          "favorite3_payload": "Favourite 3 play-media JSON payload",
-          "favorite4_label": "Favourite 4 label",
-          "favorite4_icon": "Favourite 4 symbol",
-          "favorite4_payload": "Favourite 4 play-media JSON payload",
-          "favorite5_label": "Favourite 5 label",
-          "favorite5_icon": "Favourite 5 symbol",
-          "favorite5_payload": "Favourite 5 play-media JSON payload"
-        }
-      },
       "chips": {
         "title": "Measurement chips",
         "data": {
@@ -92,17 +71,43 @@
           "chip_alert_color": "Measurement chip alert color",
           "chip_neutral_color": "Measurement chip non-numeric color",
           "chip1_sensor": "Measurement chip 1 entity",
-          "chip1_warn_above": "Measurement chip 1 warning threshold",
-          "chip1_alert_above": "Measurement chip 1 alert threshold",
+          "chip1_alert_above": "Chip 1: alert above",
+          "chip1_warn_above": "Chip 1: warning above",
+          "chip1_warn_below": "Chip 1: warning below",
+          "chip1_alert_below": "Chip 1: alert below",
           "chip2_sensor": "Measurement chip 2 entity",
-          "chip2_warn_above": "Measurement chip 2 warning threshold",
-          "chip2_alert_above": "Measurement chip 2 alert threshold",
+          "chip2_alert_above": "Chip 2: alert above",
+          "chip2_warn_above": "Chip 2: warning above",
+          "chip2_warn_below": "Chip 2: warning below",
+          "chip2_alert_below": "Chip 2: alert below",
           "chip3_sensor": "Measurement chip 3 entity",
-          "chip3_warn_above": "Measurement chip 3 warning threshold",
-          "chip3_alert_above": "Measurement chip 3 alert threshold",
+          "chip3_alert_above": "Chip 3: alert above",
+          "chip3_warn_above": "Chip 3: warning above",
+          "chip3_warn_below": "Chip 3: warning below",
+          "chip3_alert_below": "Chip 3: alert below",
           "chip4_sensor": "Measurement chip 4 entity",
-          "chip4_warn_above": "Measurement chip 4 warning threshold",
-          "chip4_alert_above": "Measurement chip 4 alert threshold"
+          "chip4_alert_above": "Chip 4: alert above",
+          "chip4_warn_above": "Chip 4: warning above",
+          "chip4_warn_below": "Chip 4: warning below",
+          "chip4_alert_below": "Chip 4: alert below"
+        },
+        "data_description": {
+          "chip1_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
+          "chip1_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
+          "chip2_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
+          "chip2_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
+          "chip3_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
+          "chip3_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
+          "chip4_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
+          "chip4_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
+          "chip1_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
+          "chip1_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
+          "chip2_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
+          "chip2_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
+          "chip3_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
+          "chip3_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
+          "chip4_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
+          "chip4_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value."
         }
       },
       "footer": {
@@ -147,7 +152,11 @@
           "weather_title": "Weather title",
           "media_title": "Media title",
           "buttons_title": "Buttons title",
-          "about_title": "About page title"
+          "about_title": "About page title",
+          "tab_titles": "Show page titles on the tabs"
+        },
+        "data_description": {
+          "tab_titles": "Off shows icons only. Titles are shortened to about seven characters."
         }
       },
       "grid": {
@@ -192,7 +201,6 @@
         "menu_options": {
           "basic": "Panel and media player",
           "display": "Display and weather",
-          "favorites": "Media favourites",
           "chips": "Measurement chips",
           "footer": "Footer buttons",
           "finish": "Save changes",
@@ -237,26 +245,6 @@
           "screenshot_preview_only": "Preview only: keep synchronization in the MQTT Sync blueprint"
         }
       },
-      "favorites": {
-        "title": "Media favourites",
-        "data": {
-          "favorite1_label": "Favourite 1 label",
-          "favorite1_icon": "Favourite 1 symbol",
-          "favorite1_payload": "Favourite 1 play-media JSON payload",
-          "favorite2_label": "Favourite 2 label",
-          "favorite2_icon": "Favourite 2 symbol",
-          "favorite2_payload": "Favourite 2 play-media JSON payload",
-          "favorite3_label": "Favourite 3 label",
-          "favorite3_icon": "Favourite 3 symbol",
-          "favorite3_payload": "Favourite 3 play-media JSON payload",
-          "favorite4_label": "Favourite 4 label",
-          "favorite4_icon": "Favourite 4 symbol",
-          "favorite4_payload": "Favourite 4 play-media JSON payload",
-          "favorite5_label": "Favourite 5 label",
-          "favorite5_icon": "Favourite 5 symbol",
-          "favorite5_payload": "Favourite 5 play-media JSON payload"
-        }
-      },
       "chips": {
         "title": "Measurement chips",
         "data": {
@@ -271,17 +259,43 @@
           "chip_alert_color": "Measurement chip alert color",
           "chip_neutral_color": "Measurement chip non-numeric color",
           "chip1_sensor": "Measurement chip 1 entity",
-          "chip1_warn_above": "Measurement chip 1 warning threshold",
-          "chip1_alert_above": "Measurement chip 1 alert threshold",
+          "chip1_alert_above": "Chip 1: alert above",
+          "chip1_warn_above": "Chip 1: warning above",
+          "chip1_warn_below": "Chip 1: warning below",
+          "chip1_alert_below": "Chip 1: alert below",
           "chip2_sensor": "Measurement chip 2 entity",
-          "chip2_warn_above": "Measurement chip 2 warning threshold",
-          "chip2_alert_above": "Measurement chip 2 alert threshold",
+          "chip2_alert_above": "Chip 2: alert above",
+          "chip2_warn_above": "Chip 2: warning above",
+          "chip2_warn_below": "Chip 2: warning below",
+          "chip2_alert_below": "Chip 2: alert below",
           "chip3_sensor": "Measurement chip 3 entity",
-          "chip3_warn_above": "Measurement chip 3 warning threshold",
-          "chip3_alert_above": "Measurement chip 3 alert threshold",
+          "chip3_alert_above": "Chip 3: alert above",
+          "chip3_warn_above": "Chip 3: warning above",
+          "chip3_warn_below": "Chip 3: warning below",
+          "chip3_alert_below": "Chip 3: alert below",
           "chip4_sensor": "Measurement chip 4 entity",
-          "chip4_warn_above": "Measurement chip 4 warning threshold",
-          "chip4_alert_above": "Measurement chip 4 alert threshold"
+          "chip4_alert_above": "Chip 4: alert above",
+          "chip4_warn_above": "Chip 4: warning above",
+          "chip4_warn_below": "Chip 4: warning below",
+          "chip4_alert_below": "Chip 4: alert below"
+        },
+        "data_description": {
+          "chip1_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
+          "chip1_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
+          "chip2_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
+          "chip2_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
+          "chip3_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
+          "chip3_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
+          "chip4_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
+          "chip4_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
+          "chip1_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
+          "chip1_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
+          "chip2_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
+          "chip2_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
+          "chip3_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
+          "chip3_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
+          "chip4_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
+          "chip4_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value."
         }
       },
       "footer": {
@@ -327,7 +341,11 @@
           "weather_title": "Weather title",
           "media_title": "Media title",
           "buttons_title": "Buttons title",
-          "about_title": "About page title"
+          "about_title": "About page title",
+          "tab_titles": "Show page titles on the tabs"
+        },
+        "data_description": {
+          "tab_titles": "Off shows icons only. Titles are shortened to about seven characters."
         }
       },
       "grid": {

@@ -281,33 +281,18 @@ static const discovery_endpoint_t s_endpoints[] = {
     {"button", "media_volume_down", "Media Volume Down", "cmd/media/volume_down", NULL, "{\"pl_prs\":\"press\",\"ret\":false}"},
     {"button", "media_volume_up", "Media Volume Up", "cmd/media/volume_up", NULL, "{\"pl_prs\":\"press\",\"ret\":false}"},
     {"number", "media_volume", "Media Volume", "cmd/media/volume", "state/media", "{\"min\":0,\"max\":100,\"step\":1,\"unit_of_meas\":\"%\",\"val_tpl\":\"{{ (value_json.volume_level | default(0, true) * 100) | round(0) }}\",\"cmd_tpl\":\"{{ value | int }}\",\"ret\":false}"},
-    {"button", "media_favorite1", "Media Favourite 1", "cmd/media/favorite1", NULL, "{\"pl_prs\":\"press\",\"ret\":false}"},
-    {"text", "favorite1_label", "Favourite 1 Label", "set/media/favorite1/label", "state/media/favorite1/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"select", "favorite1_icon", "Favourite 1 Icon", "set/media/favorite1/icon", "state/media/favorite1/icon", "{\"ops\":[\"none\",\"radio\",\"music\",\"album\",\"playlist\",\"podcast\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"text", "button1_label", "Footer 1 Label", "set/button1/label", "state/button1/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
     {"select", "button1_input_state", "Footer 1 Input State", "set/button1/state", "state/button1/state", "{\"ops\":[\"on\",\"off\",\"unknown\",\"unavailable\",\"stateless\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"sensor", "button1_action", "Footer 1 Last Action", NULL, "state/button1_action", "{\"ent_cat\":\"diagnostic\"}"},
-    {"button", "media_favorite2", "Media Favourite 2", "cmd/media/favorite2", NULL, "{\"pl_prs\":\"press\",\"ret\":false}"},
-    {"text", "favorite2_label", "Favourite 2 Label", "set/media/favorite2/label", "state/media/favorite2/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"select", "favorite2_icon", "Favourite 2 Icon", "set/media/favorite2/icon", "state/media/favorite2/icon", "{\"ops\":[\"none\",\"radio\",\"music\",\"album\",\"playlist\",\"podcast\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"text", "button2_label", "Footer 2 Label", "set/button2/label", "state/button2/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
     {"select", "button2_input_state", "Footer 2 Input State", "set/button2/state", "state/button2/state", "{\"ops\":[\"on\",\"off\",\"unknown\",\"unavailable\",\"stateless\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"sensor", "button2_action", "Footer 2 Last Action", NULL, "state/button2_action", "{\"ent_cat\":\"diagnostic\"}"},
-    {"button", "media_favorite3", "Media Favourite 3", "cmd/media/favorite3", NULL, "{\"pl_prs\":\"press\",\"ret\":false}"},
-    {"text", "favorite3_label", "Favourite 3 Label", "set/media/favorite3/label", "state/media/favorite3/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"select", "favorite3_icon", "Favourite 3 Icon", "set/media/favorite3/icon", "state/media/favorite3/icon", "{\"ops\":[\"none\",\"radio\",\"music\",\"album\",\"playlist\",\"podcast\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"text", "button3_label", "Footer 3 Label", "set/button3/label", "state/button3/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
     {"select", "button3_input_state", "Footer 3 Input State", "set/button3/state", "state/button3/state", "{\"ops\":[\"on\",\"off\",\"unknown\",\"unavailable\",\"stateless\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"sensor", "button3_action", "Footer 3 Last Action", NULL, "state/button3_action", "{\"ent_cat\":\"diagnostic\"}"},
-    {"button", "media_favorite4", "Media Favourite 4", "cmd/media/favorite4", NULL, "{\"pl_prs\":\"press\",\"ret\":false}"},
-    {"text", "favorite4_label", "Favourite 4 Label", "set/media/favorite4/label", "state/media/favorite4/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"select", "favorite4_icon", "Favourite 4 Icon", "set/media/favorite4/icon", "state/media/favorite4/icon", "{\"ops\":[\"none\",\"radio\",\"music\",\"album\",\"playlist\",\"podcast\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"text", "button4_label", "Footer 4 Label", "set/button4/label", "state/button4/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
     {"select", "button4_input_state", "Footer 4 Input State", "set/button4/state", "state/button4/state", "{\"ops\":[\"on\",\"off\",\"unknown\",\"unavailable\",\"stateless\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"sensor", "button4_action", "Footer 4 Last Action", NULL, "state/button4_action", "{\"ent_cat\":\"diagnostic\"}"},
-    {"button", "media_favorite5", "Media Favourite 5", "cmd/media/favorite5", NULL, "{\"pl_prs\":\"press\",\"ret\":false}"},
-    {"text", "favorite5_label", "Favourite 5 Label", "set/media/favorite5/label", "state/media/favorite5/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"select", "favorite5_icon", "Favourite 5 Icon", "set/media/favorite5/icon", "state/media/favorite5/icon", "{\"ops\":[\"none\",\"radio\",\"music\",\"album\",\"playlist\",\"podcast\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"text", "button5_label", "Footer 5 Label", "set/button5/label", "state/button5/label", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
     {"select", "button5_input_state", "Footer 5 Input State", "set/button5/state", "state/button5/state", "{\"ops\":[\"on\",\"off\",\"unknown\",\"unavailable\",\"stateless\"],\"ent_cat\":\"config\",\"ret\":false}"},
     {"sensor", "button5_action", "Footer 5 Last Action", NULL, "state/button5_action", "{\"ent_cat\":\"diagnostic\"}"},
@@ -339,6 +324,34 @@ static const discovery_endpoint_t s_endpoints[] = {
     {"text", "chip4_color_input", "Chip 4 Color", "set/chip4/color", "state/chip4/color", "{\"max\":7,\"ptrn\":\"#[0-9A-Fa-f]{6}\",\"ent_cat\":\"config\",\"ret\":false}"},
 };
 
+/* Panel favourites were replaced by the player's own favourites in the
+ * library (contract 14). Empty retained configs remove their entities from
+ * Home Assistant, and empty state topics clear what the panel once echoed. */
+#define RETIRED_FAVORITE_COUNT 5
+
+static esp_err_t clear_retired_entities(esp_mqtt_client_handle_t client) {
+    static const char *const retired[][2] = {
+        {"button", "media_favorite%d"}, {"text", "favorite%d_label"}, {"select", "favorite%d_icon"},
+    };
+    static const char *const retired_state[] = {"state/media/favorite%d/label", "state/media/favorite%d/icon"};
+    const app_config_t *config = app_config_get();
+    char suffix[32], object_id[APP_TOPIC_MAX_LEN + 32], topic[(APP_TOPIC_MAX_LEN * 2) + 64];
+    for (int slot = 1; slot <= RETIRED_FAVORITE_COUNT; ++slot) {
+        for (size_t i = 0; i < sizeof(retired) / sizeof(retired[0]); ++i) {
+            snprintf(suffix, sizeof(suffix), retired[i][1], slot);
+            make_unique_id(object_id, sizeof(object_id), suffix);
+            snprintf(topic, sizeof(topic), "%s/%s/%s/config", config->discovery_prefix, retired[i][0], object_id);
+            if (esp_mqtt_client_publish(client, topic, "", 0, 0, true) < 0) return ESP_FAIL;
+        }
+        for (size_t i = 0; i < sizeof(retired_state) / sizeof(retired_state[0]); ++i) {
+            snprintf(suffix, sizeof(suffix), retired_state[i], slot);
+            snprintf(topic, sizeof(topic), "%s/%s", config->base_topic, suffix);
+            if (esp_mqtt_client_publish(client, topic, "", 0, 0, true) < 0) return ESP_FAIL;
+        }
+    }
+    return ESP_OK;
+}
+
 static esp_err_t publish_endpoint_controls(esp_mqtt_client_handle_t client) {
     for (size_t i = 0; i < sizeof(s_endpoints) / sizeof(s_endpoints[0]); ++i) {
         const discovery_endpoint_t *endpoint = &s_endpoints[i];
@@ -354,6 +367,7 @@ esp_err_t ha_discovery_publish_all(esp_mqtt_client_handle_t client) {
     }
 
     DISCOVERY_CHECK(publish_endpoint_controls(client));
+    DISCOVERY_CHECK(clear_retired_entities(client));
     DISCOVERY_CHECK(publish_discovery(client,
                                       "sensor",
                                       "weather",

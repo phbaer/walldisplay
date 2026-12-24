@@ -14,7 +14,6 @@ extern "C" {
  * inputs also accept a legacy retained "state/..." alias. */
 
 #define PANEL_FOOTER_BUTTON_COUNT 5
-#define PANEL_MEDIA_FAVORITE_COUNT 5
 #define PANEL_CHIP_COUNT 4
 #define PANEL_GRID_BUTTON_COUNT 6
 

@@ -16,7 +16,10 @@ def layout_payload(config):
     titles = {page: config.get(f"{page}_title", page.title()) for page in PAGE_NAMES}
     if any(not isinstance(title, str) or len(title.encode("utf-8")) > 48 for title in titles.values()):
         raise ValueError("Page titles must be at most 48 UTF-8 bytes")
-    return {"pages": pages, "default_page": default, "titles": titles}
+    tab_titles = config.get("tab_titles", False)
+    if not isinstance(tab_titles, bool):
+        raise ValueError("Tab titles must be true or false")
+    return {"pages": pages, "default_page": default, "titles": titles, "tab_titles": tab_titles}
 
 
 def grid_payload(config, slot, state):

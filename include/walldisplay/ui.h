@@ -4,6 +4,7 @@
 #include "display_board.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -15,10 +16,12 @@ esp_err_t ui_set_title_text(const char *title_text);
 esp_err_t ui_set_weather_text(const char *weather_text);
 esp_err_t ui_set_media_text(const char *media_text);
 esp_err_t ui_set_media_browse(const char *browse_text);
+/* Deliver a decoded browser thumbnail; stale generations are ignored. */
+esp_err_t ui_set_media_browse_thumbnail(uint32_t generation, uint32_t index, const uint16_t *pixels, uint16_t size);
 esp_err_t ui_set_media_power(const char *power_text);
-esp_err_t ui_set_media_favorite_label(size_t index, const char *label_text);
-esp_err_t ui_set_media_favorite_icon(size_t index, const char *icon_name);
 esp_err_t ui_set_media_artwork(const uint16_t *pixels, size_t width, size_t height);
+/* Shows a backdrop built by ui_glass_build_backdrop() while media plays; -1 clears it. */
+esp_err_t ui_set_media_backdrop(int index);
 esp_err_t ui_apply_page_layout(void);
 esp_err_t ui_set_grid_button(size_t index, const char *json);
 esp_err_t ui_show_page(const char *page_name);

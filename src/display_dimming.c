@@ -16,7 +16,8 @@ static int64_t s_last_activity_us;
 static uint32_t s_dim_after_s = DISPLAY_DIM_DEFAULT_AFTER_S;
 static uint32_t s_off_after_s = DISPLAY_DIM_DEFAULT_OFF_AFTER_S;
 static uint8_t s_dim_percent = DISPLAY_DIM_DEFAULT_PERCENT;
-static uint8_t s_applied_percent = 100;
+/* Written by the dimming timer and read by the LVGL task; a byte is atomic. */
+static volatile uint8_t s_applied_percent = 100;
 
 static void apply_brightness(uint8_t percent) {
     if (percent == s_applied_percent) {
@@ -61,4 +62,8 @@ esp_err_t display_dimming_set_config(uint32_t dim_after_s, uint32_t off_after_s,
 void display_dimming_wake(void) {
     s_last_activity_us = esp_timer_get_time();
     apply_brightness(100);
+}
+
+uint8_t display_dimming_brightness(void) {
+    return s_applied_percent;
 }

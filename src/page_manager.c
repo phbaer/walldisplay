@@ -27,6 +27,11 @@ panel_page_id_t panel_layout_next(const panel_layout_t *layout, panel_page_id_t 
         if (layout->order[i] == current) return layout->order[(i + 1) % layout->count];
     return layout->default_page;
 }
+panel_page_id_t panel_layout_previous(const panel_layout_t *layout, panel_page_id_t current) {
+    for (size_t i = 0; i < layout->count; ++i)
+        if (layout->order[i] == current) return layout->order[(i + layout->count - 1) % layout->count];
+    return layout->default_page;
+}
 bool panel_layout_parse(const char *json, panel_layout_t *layout) {
     if (!json || strlen(json) >= PANEL_LAYOUT_JSON_SIZE) return false;
     cJSON *root = cJSON_ParseWithOpts(json, NULL, true);
@@ -36,6 +41,7 @@ bool panel_layout_parse(const char *json, panel_layout_t *layout) {
     cJSON *pages = cJSON_GetObjectItemCaseSensitive(root, "pages");
     cJSON *initial = cJSON_GetObjectItemCaseSensitive(root, "default_page");
     cJSON *titles = cJSON_GetObjectItemCaseSensitive(root, "titles");
+    cJSON *tab_titles = cJSON_GetObjectItemCaseSensitive(root, "tab_titles");
     if (!cJSON_IsObject(root) || !cJSON_IsArray(pages) || !cJSON_IsString(initial) ||
         !panel_page_parse(initial->valuestring, &candidate.default_page)) goto done;
     int count = cJSON_GetArraySize(pages);
@@ -59,6 +65,10 @@ bool panel_layout_parse(const char *json, panel_layout_t *layout) {
             strcpy(candidate.titles[id], title->valuestring);
         }
     }
+    if (tab_titles) {
+        if (!cJSON_IsBool(tab_titles)) goto done;
+        candidate.tab_titles = cJSON_IsTrue(tab_titles);
+    }
     *layout = candidate;
     valid = true;
 done:
@@ -75,6 +85,7 @@ bool panel_layout_json(const panel_layout_t *layout, char *buffer, size_t size) 
     for (size_t i = 0; valid && i < PANEL_PAGE_COUNT; ++i)
         valid = cJSON_AddStringToObject(titles, names[i], layout->titles[i]) != NULL;
     valid = valid && cJSON_AddStringToObject(root, "default_page", panel_page_name(layout->default_page));
+    valid = valid && cJSON_AddBoolToObject(root, "tab_titles", layout->tab_titles) != NULL;
     valid = valid && cJSON_PrintPreallocated(root, buffer, (int)size, false);
     cJSON_Delete(root);
     return valid;

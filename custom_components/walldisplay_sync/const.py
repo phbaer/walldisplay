@@ -21,7 +21,11 @@ CONF_CHIP_OK_COLOR = "chip_ok_color"
 CONF_CHIP_WARN_COLOR = "chip_warn_color"
 CONF_CHIP_ALERT_COLOR = "chip_alert_color"
 CONF_CHIP_NEUTRAL_COLOR = "chip_neutral_color"
-MEDIA_FAVORITE_COUNT = 5
+# Panel favourite slots of contract 13, replaced by the player's favourites.
+RETIRED_FAVORITE_COUNT = 5
+TREND_FORECAST_HOURS = 12  # Hourly forecast values after now on the weather graph.
+# Browse requests for this content type and ID open the player's favourites.
+FAVORITES_BROWSE_ID = "favorites"
 FOOTER_BUTTON_COUNT = 5
 CHIP_COUNT = 4
 def footer_label_key(slot: int) -> str: return f"footer{slot}_label"
@@ -30,15 +34,29 @@ def footer_state_key(slot: int) -> str: return f"footer{slot}_state_entity"
 def chip_sensor_key(slot: int) -> str: return f"chip{slot}_sensor"
 def chip_warn_key(slot: int) -> str: return f"chip{slot}_warn_above"
 def chip_alert_key(slot: int) -> str: return f"chip{slot}_alert_above"
+def chip_warn_below_key(slot: int) -> str: return f"chip{slot}_warn_below"
+def chip_alert_below_key(slot: int) -> str: return f"chip{slot}_alert_below"
+# Optional limits per chip; an empty value disables that limit.
+CHIP_THRESHOLD_KEYS = (chip_alert_key, chip_warn_key, chip_warn_below_key, chip_alert_below_key)
 
 
-def favorite_label_key(slot: int) -> str:
-    return f"favorite{slot}_label"
+def chip_color(value: float | None, thresholds: tuple[object, object, object, object], colors: dict[str, str]) -> str:
+    """Colour a chip reading: alert, then warning, outside its configured limits.
+
+    `thresholds` is (alert_above, warn_above, warn_below, alert_below); a limit
+    that is not a number (the empty string) does not apply.
+    """
+    def crossed(limit: object, above: bool) -> bool:
+        if isinstance(limit, bool) or not isinstance(limit, (int, float)): return False
+        return value > limit if above else value < limit
+
+    alert_above, warn_above, warn_below, alert_below = thresholds
+    if value is None: return colors["neutral"]
+    if crossed(alert_above, True) or crossed(alert_below, False): return colors["alert"]
+    if crossed(warn_above, True) or crossed(warn_below, False): return colors["warn"]
+    return colors["ok"]
 
 
-def favorite_icon_key(slot: int) -> str:
-    return f"favorite{slot}_icon"
-
-
-def favorite_payload_key(slot: int) -> str:
-    return f"favorite{slot}_payload"
+def retired_favorite_keys(slot: int) -> tuple[str, str, str]:
+    """Configuration keys of a contract-13 panel favourite, now ignored."""
+    return (f"favorite{slot}_label", f"favorite{slot}_icon", f"favorite{slot}_payload")

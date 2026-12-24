@@ -65,8 +65,12 @@ int main(void) {
     commands, states, records = set(), set(), {}
     configs = []
     identifiers = set()
+    cleared = set()
     for line in output.splitlines():
         topic, payload = line.split('\t', 1)
+        if payload == '':
+            cleared.add(topic)
+            continue
         component = topic.split('/')[1]
         raw = json.loads(payload)
         expanded = {abbreviations.ABBREVIATIONS.get(k, k): v for k, v in raw.items()}
@@ -99,11 +103,19 @@ int main(void) {
     }
     expected.update(f'cmd/media/{a}' for a in ('previous', 'play_pause', 'next', 'power_off', 'volume_down', 'volume_up'))
     for i in range(1, 6):
-        expected.update((f'cmd/button{i}', f'set/button{i}/label', f'set/button{i}/state', f'cmd/media/favorite{i}',
-                         f'set/media/favorite{i}/label', f'set/media/favorite{i}/icon'))
+        expected.update((f'cmd/button{i}', f'set/button{i}/label', f'set/button{i}/state'))
     for i in range(1, 7): expected.update((f'cmd/grid{i}', f'set/grid/{i}'))
     for i in range(1, 5): expected.update((f'set/chip{i}', f'set/chip{i}/color'))
     assert expected <= commands
+    assert not any('favorite' in topic for topic in commands | states)
+    # Contract-13 panel favourites are removed from Home Assistant and the broker.
+    retired = set()
+    for i in range(1, 6):
+        retired.update((f'homeassistant/button/walldisplay_wd_test_panel_media_favorite{i}/config',
+                        f'homeassistant/text/walldisplay_wd_test_panel_favorite{i}_label/config',
+                        f'homeassistant/select/walldisplay_wd_test_panel_favorite{i}_icon/config',
+                        f'wd/test-panel/state/media/favorite{i}/label', f'wd/test-panel/state/media/favorite{i}/icon'))
+    assert cleared == retired
     assert {'state/device', 'state/update', 'state/screenshot', 'state/config/error', 'state/config/pages',
             'state/config/default_page', 'state/config/base_topic', 'state/page', 'state/contract_version',
             'state/screenshots_enabled', 'state/display_power', 'state/media/power', 'state/hostname'} <= states

@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -13,6 +14,10 @@ if not re.fullmatch(r"[A-Za-z0-9.+-]{1,32}", args.version):
     raise SystemExit("--version must contain 1–32 ASCII version characters")
 
 root = Path(__file__).resolve().parents[1]
+# Like tools/ci_firmware.sh: a clean checkout builds with the example defaults.
+panel_config = root / "config/panel_config.yaml"
+if not panel_config.exists():
+    shutil.copyfile(root / "config/panel_config.example.yaml", panel_config)
 cache = root / ".cache/preview-build"
 cache.mkdir(parents=True, exist_ok=True)
 sdkconfig = cache / "sdkconfig"
@@ -29,9 +34,14 @@ required = {
     'CONFIG_IDF_TARGET="esp32s3"',
     "CONFIG_SECURE_SIGNED_ON_UPDATE=y",
     "CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y",
-    "CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n",
 }
-if not required <= settings or "CONFIG_SECURE_BOOT=y" in settings:
+disabled = {
+    "CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n",
+    "# CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES is not set",
+}
+if (not required <= settings or not (disabled & settings)
+        or "CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y" in settings
+        or "CONFIG_SECURE_BOOT=y" in settings):
     raise SystemExit("Preview build configuration does not match unsigned OTA policy")
 subprocess.run([*command, "build"], cwd=root, check=True)
 if not (args.build_dir / "walldisplay.bin").is_file():

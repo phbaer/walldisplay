@@ -320,16 +320,6 @@ static bool handle_input(const char *suffix, const char *payload) {
         echo_input(suffix, canonical, payload);
         return true;
     }
-    if (panel_topic_input_index(suffix, "media/favorite", "/label", PANEL_MEDIA_FAVORITE_COUNT, &index, &canonical)) {
-        ui_set_media_favorite_label(index, payload);
-        echo_input(suffix, canonical, payload);
-        return true;
-    }
-    if (panel_topic_input_index(suffix, "media/favorite", "/icon", PANEL_MEDIA_FAVORITE_COUNT, &index, &canonical)) {
-        ui_set_media_favorite_icon(index, payload);
-        echo_input(suffix, canonical, payload);
-        return true;
-    }
     if (panel_topic_input(suffix, "name", &canonical)) {
         if (wifi_manager_set_display_name(payload) != ESP_OK) {
             ESP_LOGW(TAG, "Ignoring invalid %s", canonical ? "display name" : "retained panel name");
@@ -454,6 +444,7 @@ void app_main(void) {
     }
     ui_actions_set_handler(panel_commands_handle, NULL);
     ESP_ERROR_CHECK(ui_init(&board));
+    device_info_log_memory();
     ESP_ERROR_CHECK(display_dimming_init());
     ui_set_connection_status("Connecting Wi-Fi...");
     ui_set_wifi_state("WiFi...");

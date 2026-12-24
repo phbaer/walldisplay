@@ -48,11 +48,11 @@ int main(void) {
     assert(!panel_topic_input_index("set/button6/state", "button", "/state", 5, &index, &canonical));
 
     panel_topics_for_each_subscription(collect, seen);
-    /* Two wildcards, seven plain aliases, 5+5+5+5+4+4 indexed aliases. */
-    assert(seen_count == 2 + 7 + 28);
+    /* Two wildcards, seven plain aliases, 5+5+4+4 indexed aliases. */
+    assert(seen_count == 2 + 7 + 18);
     assert(subscribed("set/#") && subscribed("cmd/#") && !subscribed("state/#"));
     assert(subscribed("state/weather") && subscribed("state/media/power") && subscribed("state/display_power"));
-    assert(subscribed("state/media/favorite5/icon") && subscribed("state/button1/state"));
+    assert(!subscribed("state/media/favorite5/icon") && subscribed("state/button1/state"));
     assert(subscribed("state/chip4") && subscribed("state/chip4/color") && !subscribed("state/chip5"));
     /* Panel-published state must not be subscribed, or it would echo back. */
     assert(!subscribed("state/device") && !subscribed("state/update") && !subscribed("state/hostname"));

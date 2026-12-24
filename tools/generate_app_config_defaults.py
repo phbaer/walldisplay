@@ -106,7 +106,11 @@ def main(argv: list[str]) -> int:
     titles = {name: display.get(f"{name}_title", name.title()) for name in names}
     if any(not isinstance(title, str) or len(title.encode("utf-8")) > 48 for title in titles.values()):
         raise ValueError("display titles must be at most 48 UTF-8 bytes")
-    layout_json = json.dumps({"pages": pages, "default_page": initial, "titles": titles}, ensure_ascii=False)
+    tab_titles = display.get("tab_titles", False)
+    if not isinstance(tab_titles, bool):
+        raise ValueError("display.tab_titles must be true or false")
+    layout_json = json.dumps({"pages": pages, "default_page": initial, "titles": titles, "tab_titles": tab_titles},
+                             ensure_ascii=False)
 
     require_tls = config["mqtt"].get("require_tls", True)
     if not isinstance(require_tls, bool):

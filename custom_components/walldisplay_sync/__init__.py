@@ -11,6 +11,7 @@ from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.exceptions import HomeAssistantError
@@ -18,6 +19,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    TREND_FORECAST_HOURS,
     CONF_MEDIA_ENTITY,
     CONF_MEDIA_POWER_SWITCH,
     CONF_PANEL_NAME,
@@ -37,20 +39,25 @@ from .const import (
     CONF_CHIP_WARN_COLOR,
     CONF_CHIP_ALERT_COLOR,
     CONF_CHIP_NEUTRAL_COLOR,
-    CHIP_COUNT, chip_sensor_key, chip_warn_key, chip_alert_key,
+    CHIP_COUNT, CHIP_THRESHOLD_KEYS, chip_color, chip_sensor_key,
     footer_label_key, footer_state_key,
     FOOTER_BUTTON_COUNT,
-    MEDIA_FAVORITE_COUNT,
-    favorite_icon_key,
-    favorite_label_key,
-    favorite_payload_key,
+    FAVORITES_BROWSE_ID,
+    RETIRED_FAVORITE_COUNT,
 )
 from .pages import GRID_COUNT, layout_payload, grid_payload
 from .sync_jobs import publish_independently
 from .configuration import migrate_configuration
 from .runtime import WallDisplayRuntime
 from .device import async_setup_device_link
-from .artwork import ArtworkCache, async_register_cache, async_unregister_cache
+from .artwork import (
+    ArtworkCache,
+    ThumbnailCache,
+    async_register_cache,
+    async_register_thumbnails,
+    async_unregister_cache,
+    async_unregister_thumbnails,
+)
 from .updates import FirmwareRelease, async_latest_release, is_newer
 
 _LOGGER = logging.getLogger(__name__)
@@ -82,6 +89,21 @@ def _artwork_url(hass: HomeAssistant, value: Any) -> str:
     return f"{base_url.rstrip('/')}{value}" if base_url and value.startswith("/") else ""
 
 
+def _favorites_folder(root: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the root child that holds the player's favourites."""
+    for child in root.get("children") or []:
+        if isinstance(child, dict) and child.get("media_content_type") == FAVORITES_BROWSE_ID:
+            return child
+    return None
+
+
+def _without_favorites(root: dict[str, Any]) -> dict[str, Any]:
+    """Leave the favourites folder out of the library root."""
+    children = [child for child in root.get("children") or []
+                if not (isinstance(child, dict) and child.get("media_content_type") == FAVORITES_BROWSE_ID)]
+    return {**root, "children": children}
+
+
 def _browse_tree(response: Any, entity_id: str) -> dict[str, Any]:
     """Extract and normalize the selected player's BrowseMedia service result."""
     tree = response.get(entity_id, response) if isinstance(response, dict) else response
@@ -102,12 +124,123 @@ def _truncate_utf8(value: str, limit: int) -> str:
     return value.encode("utf-8")[:limit].decode("utf-8", errors="ignore")
 
 
-def _browse_items(tree: dict[str, Any], offset: int) -> dict[str, Any]:
-    """Convert Home Assistant BrowseMedia into the bounded panel wire format."""
+def _trend_day_start(starts: list[Any], midnight: datetime) -> int | None:
+    """Return the index of the first trend sample of today, if the trend spans midnight."""
+    times = [dt_util.parse_datetime(start) if isinstance(start, str) else None for start in starts]
+    for index in range(1, len(times)):
+        before, current = times[index - 1], times[index]
+        if before is not None and current is not None and before < midnight <= current:
+            return index
+    return None
+
+
+def _trend_forecast(
+    items: list[Any], now: datetime, hours: int = TREND_FORECAST_HOURS
+) -> tuple[list[float], list[float], list[float | None]]:
+    """Return the hourly forecast temperatures after now, and the rain and pressure of those hours.
+
+    Hours without a temperature are skipped; hours without precipitation count
+    as dry, and hours without pressure have None.
+    """
+    values: list[float] = []
+    rain: list[float] = []
+    pressure: list[float | None] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        when = item.get("datetime")
+        when = dt_util.parse_datetime(when) if isinstance(when, str) else when
+        if not isinstance(when, datetime) or when <= now:
+            continue
+        try:
+            values.append(float(item.get("temperature")))
+        except (TypeError, ValueError):
+            continue
+        try:
+            rain.append(max(0.0, float(item.get("precipitation"))))
+        except (TypeError, ValueError):
+            rain.append(0.0)
+        try:
+            pressure.append(float(item.get("pressure")))
+        except (TypeError, ValueError):
+            pressure.append(None)
+        if len(values) == hours:
+            break
+    return values, rain, pressure
+
+
+def _statistic_time(value: Any) -> float | None:
+    """Return a Recorder statistics start time as a timestamp."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    when = dt_util.parse_datetime(value) if isinstance(value, str) else value
+    return when.timestamp() if isinstance(when, datetime) else None
+
+
+def _rain_history(statistics: list[Any], starts: list[Any]) -> list[float]:
+    """Return the rain of each trend hour, aligned with the trend samples.
+
+    A total sensor (such as a rain counter) reports its hourly ``change``; a
+    rate sensor in mm/h reports its hourly ``mean``. Hours without statistics,
+    including the current one, count as dry; without any statistics the
+    result is empty.
+    """
+    rain: dict[float, float] = {}
+    for item in statistics:
+        if not isinstance(item, dict) or (when := _statistic_time(item.get("start"))) is None:
+            continue
+        value = item.get("change") if item.get("change") is not None else item.get("mean")
+        try:
+            rain[when] = max(0.0, float(value))
+        except (TypeError, ValueError):
+            continue
+    if not rain:
+        return []
+    return [rain.get(when, 0.0) if (when := _statistic_time(start)) is not None else 0.0 for start in starts]
+
+
+def _anchored_forecast(forecast: list[float | None], current: float | None) -> list[float | None]:
+    """Shift a forecast so that it continues from the current measured value.
+
+    A station sensor reports the pressure at its altitude, while forecasts
+    report it at sea level; the tendency is what the graph needs.
+    """
+    first = next((value for value in forecast if value is not None), None)
+    if current is None or first is None:
+        return forecast
+    offset = current - first
+    return [round(value + offset, 2) if value is not None else None for value in forecast]
+
+
+def _hourly_means(statistics: list[Any], starts: list[Any]) -> list[float | None]:
+    """Return a sensor's hourly Recorder mean for each trend sample, None where it has none."""
+    means: dict[float, float] = {}
+    for item in statistics:
+        if not isinstance(item, dict) or (when := _statistic_time(item.get("start"))) is None:
+            continue
+        try:
+            means[when] = float(item.get("mean"))
+        except (TypeError, ValueError):
+            continue
+    return [means.get(when) if (when := _statistic_time(start)) is not None else None for start in starts]
+
+
+def _media_class(value: Any) -> str:
+    """Return a short Home Assistant media class, or an empty string."""
+    return value if isinstance(value, str) and 0 < len(value) <= 23 and value.isascii() else ""
+
+
+def _browse_items(tree: dict[str, Any], offset: int) -> tuple[dict[str, Any], list[str]]:
+    """Convert Home Assistant BrowseMedia into the bounded panel wire format.
+
+    Also returns the thumbnail source of every available item (an empty string
+    when it has none), indexed like the panel's absolute item positions.
+    """
     children = tree.get("children", [])
     if not isinstance(children, list):
         children = []
     available: list[dict[str, Any]] = []
+    thumbnails: list[str] = []
     for item in children:
         if not isinstance(item, dict):
             continue
@@ -123,20 +256,28 @@ def _browse_items(tree: dict[str, Any], offset: int) -> dict[str, Any]:
             continue
         if len(content_id.encode("utf-8")) > 256:
             continue
-        available.append({
+        entry: dict[str, Any] = {
             "title": title,
             "media_content_type": content_type,
             "media_content_id": content_id,
             "can_expand": bool(item.get("can_expand", False)),
             "can_play": bool(item.get("can_play", False)),
-        })
+        }
+        if media_class := _media_class(item.get("media_class")):
+            entry["media_class"] = media_class
+        thumbnail = item.get("thumbnail")
+        thumbnails.append(thumbnail if isinstance(thumbnail, str) else "")
+        available.append(entry)
     items = available[offset:offset + _MEDIA_BROWSE_PAGE_SIZE]
-    return {
+    payload: dict[str, Any] = {
         "title": _truncate_utf8(str(tree.get("title") or "Media"), 79),
         "offset": offset,
         "total": len(available),
         "items": items,
     }
+    if children_class := _media_class(tree.get("children_media_class")):
+        payload["children_media_class"] = children_class
+    return payload, thumbnails
 
 
 def _bounded_browse_json(payload: dict[str, Any]) -> str:
@@ -175,6 +316,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     artwork = ArtworkCache(hass, entry.entry_id)
     async_register_cache(hass, artwork)
     entry.async_on_unload(lambda: async_unregister_cache(hass, entry.entry_id))
+    thumbnails = ThumbnailCache(hass, entry.entry_id)
+    async_register_thumbnails(hass, thumbnails)
+    entry.async_on_unload(lambda: async_unregister_thumbnails(hass, entry.entry_id))
 
     current_version = ""
     last_update_check: datetime | None = None
@@ -268,6 +412,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             # Retry checks after startup/network failures, with a debounce.
             await check_for_update()
 
+    # Last payload per retained state topic. Entities also report
+    # attribute-only updates (LMS every few seconds); unchanged payloads are
+    # not sent again. A panel sync clears this and resends everything.
+    published: dict[str, str] = {}
+
+    async def publish_state(subtopic: str, payload: str) -> None:
+        if published.get(subtopic) == payload:
+            return
+        published[subtopic] = payload
+        await mqtt.async_publish(hass, f"{topic}/{subtopic}", payload, 1, True)
+
     media_generation = 0
     async def publish_media(_: Event | None = None) -> None:
         nonlocal media_generation
@@ -291,17 +446,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if base_url and await artwork.async_update(source):
             payload["artwork_url"] = artwork.url(base_url)
         if generation == media_generation:
-            await mqtt.async_publish(hass, f"{topic}/set/media", json.dumps(payload), 1, True)
+            await publish_state("set/media", json.dumps(payload))
 
     async def publish_media_power(_: Event | None = None) -> None:
         state = hass.states.get(power_switch) if power_switch else None
         payload = {"configured": bool(power_switch), "state": state.state if state else "off"}
-        await mqtt.async_publish(hass, f"{topic}/set/media/power", json.dumps(payload), 1, True)
+        await publish_state("set/media/power", json.dumps(payload))
 
-    async def publish_favorites() -> None:
-        for slot in range(1, MEDIA_FAVORITE_COUNT + 1):
-            await mqtt.async_publish(hass, f"{topic}/set/media/favorite{slot}/label", config.get(favorite_label_key(slot), ""), 1, True)
-            await mqtt.async_publish(hass, f"{topic}/set/media/favorite{slot}/icon", config.get(favorite_icon_key(slot), "radio"), 1, True)
+    async def clear_retired_favorites() -> None:
+        """Remove the retained panel favourites of contract 13 from the broker."""
+        for slot in range(1, RETIRED_FAVORITE_COUNT + 1):
+            for field in ("label", "icon"):
+                await publish_state(f"set/media/favorite{slot}/{field}", "")
 
     async def publish_panel_configuration() -> None:
         await mqtt.async_publish(hass, f"{topic}/set/screenshots_enabled", "ON" if config["screenshots_enabled"] else "OFF", 1, True)
@@ -337,6 +493,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             forecast = response.get(weather_entity, {}).get("forecast", [])[1:4]
         except Exception:  # Weather providers may not support forecasts.
             _LOGGER.debug("Unable to retrieve daily weather forecast", exc_info=True)
+        trend_forecast: list[float] = []
+        rain_forecast: list[float] = []
+        pressure_forecast: list[float | None] = []
+        try:
+            response = await hass.services.async_call("weather", "get_forecasts", {"type": "hourly"}, target={"entity_id": weather_entity}, blocking=True, return_response=True)
+            trend_forecast, rain_forecast, pressure_forecast = _trend_forecast(response.get(weather_entity, {}).get("forecast", []), dt_util.now())
+        except Exception:  # Many providers have no hourly forecast.
+            _LOGGER.debug("Unable to retrieve hourly weather forecast", exc_info=True)
         def metric(entity: str, attribute: str) -> Any:
             value = hass.states.get(entity).state if entity and hass.states.get(entity) else attrs.get(attribute)
             try: return float(value)
@@ -364,15 +528,61 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         def number(value: Any) -> float | None:
             try: return float(value)
             except (TypeError, ValueError): return None
-        trend = [value for item in history if (value := number(item.get("mean"))) is not None]
-        if temperature is not None and (not trend or trend[-1] != temperature): trend.append(temperature)
-        trend = trend[-25:]
+        samples = [(value, item.get("start")) for item in history if (value := number(item.get("mean"))) is not None]
+        if temperature is not None and (not samples or samples[-1][0] != temperature): samples.append((temperature, dt_util.now().isoformat()))
+        samples = samples[-25:]
+        trend = [value for value, _ in samples]
+        # Pressure history needs a pressure sensor; the weather entity's
+        # pressure attribute has no statistics. The current value ends it.
+        pressure = metric(pressure_entity, "pressure")
+        pressure_trend: list[float | None] = []
+        if pressure_entity and trend:
+            try:
+                response = await hass.services.async_call("recorder", "get_statistics", {
+                    "statistic_ids": [pressure_entity],
+                    "start_time": (dt_util.now() - timedelta(hours=25)).isoformat(),
+                    "end_time": dt_util.now().isoformat(),
+                    "period": "hour",
+                    "types": ["mean"],
+                }, blocking=True, return_response=True)
+                pressure_trend = _hourly_means(response.get("statistics", {}).get(pressure_entity, []), [start for _, start in samples])
+            except Exception:  # Recorder statistics may be unavailable for the pressure sensor.
+                _LOGGER.debug("Unable to retrieve pressure history", exc_info=True)
+            if any(value is not None for value in pressure_trend):
+                if pressure_trend[-1] is None:  # The current hour has no statistics yet.
+                    pressure_trend[-1] = pressure
+            else:
+                pressure_trend = []
+        pressure_source = hass.states.get(pressure_entity) if pressure_entity else None
+        pressure_unit = str((pressure_source.attributes.get("unit_of_measurement") if pressure_source else attrs.get("pressure_unit")) or "hPa")
+        rain_history: list[float] = []
+        if rainfall_entity and trend:
+            try:
+                response = await hass.services.async_call("recorder", "get_statistics", {
+                    "statistic_ids": [rainfall_entity],
+                    "start_time": (dt_util.now() - timedelta(hours=25)).isoformat(),
+                    "end_time": dt_util.now().isoformat(),
+                    "period": "hour",
+                    "types": ["change", "mean"],
+                }, blocking=True, return_response=True)
+                rain_history = _rain_history(response.get("statistics", {}).get(rainfall_entity, []), [start for _, start in samples])
+            except Exception:  # Recorder statistics may be unavailable for the rain sensor.
+                _LOGGER.debug("Unable to retrieve rain history", exc_info=True)
+        trend_day_start = _trend_day_start([start for _, start in samples], dt_util.start_of_local_day())
         wind_speed, wind_unit = metric_with_unit(wind_speed_entity, "wind_speed", "wind_speed_unit")
         rainfall, rainfall_unit = metric_with_unit(rainfall_entity, "precipitation", "precipitation_unit")
         irradiance, irradiance_unit = metric_with_unit(irradiance_entity, "irradiance", "irradiance_unit")
-        payload = {"condition": state.state, "temperature": temperature, "humidity": metric(humidity_entity, "humidity"), "pressure": metric(pressure_entity, "pressure"), "wind_speed": wind_speed, "wind_unit": wind_unit, "rainfall": rainfall, "rainfall_unit": rainfall_unit, "irradiance": irradiance, "irradiance_unit": irradiance_unit, "trend": trend, "forecast": [
+        payload = {"condition": state.state, "temperature": temperature, "humidity": metric(humidity_entity, "humidity"), "pressure": pressure, "wind_speed": wind_speed, "wind_unit": wind_unit, "rainfall": rainfall, "rainfall_unit": rainfall_unit, "irradiance": irradiance, "irradiance_unit": irradiance_unit, "trend": trend, "trend_day_start": trend_day_start, "trend_forecast": trend_forecast if trend else [], "rain_forecast": rain_forecast if trend else [], "rain_history": rain_history, "rain_forecast_unit": str(attrs.get("precipitation_unit") or "mm"), "pressure_trend": pressure_trend, "pressure_forecast": _anchored_forecast(pressure_forecast, pressure_trend[-1]) if pressure_trend else [], "pressure_unit": pressure_unit, "forecast": [
             {"day": _forecast_day(item.get("datetime", "")), "condition": item.get("condition", "unknown"), "high": item.get("temperature"), "low": item.get("templow", item.get("temperature"))} for item in forecast]}
-        await mqtt.async_publish(hass, f"{topic}/set/weather", json.dumps(payload), 1, True)
+        await publish_state("set/weather", json.dumps(payload))
+
+    # Sensors that report together (a weather station's temperature, humidity
+    # and pressure) would otherwise each rebuild and resend the weather.
+    weather_debouncer = Debouncer(hass, _LOGGER, cooldown=5, immediate=False, function=publish_weather)
+    entry.async_on_unload(weather_debouncer.async_cancel)
+
+    async def schedule_weather(_: Event | None = None) -> None:
+        await weather_debouncer.async_call()
 
     async def publish_chip(slot: int) -> None:
         sensor = config.get(chip_sensor_key(slot), "")
@@ -381,14 +591,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         unit = state.attributes.get("unit_of_measurement", "") if state else ""
         try: numeric = float(value)
         except (TypeError, ValueError): numeric = None
-        color = (
-            config.get(CONF_CHIP_NEUTRAL_COLOR, "neutral") if numeric is None
-            else config.get(CONF_CHIP_ALERT_COLOR, "alert") if numeric > config.get(chip_alert_key(slot), 0)
-            else config.get(CONF_CHIP_WARN_COLOR, "warn") if numeric > config.get(chip_warn_key(slot), 0)
-            else config.get(CONF_CHIP_OK_COLOR, "ok")
-        )
-        await mqtt.async_publish(hass, f"{topic}/set/chip{slot}", f"{value}{' ' + unit if unit else ''}", 1, True)
-        await mqtt.async_publish(hass, f"{topic}/set/chip{slot}/color", color, 1, True)
+        color = chip_color(numeric, tuple(config.get(key(slot), "") for key in CHIP_THRESHOLD_KEYS), {
+            "neutral": config.get(CONF_CHIP_NEUTRAL_COLOR, "neutral"), "alert": config.get(CONF_CHIP_ALERT_COLOR, "alert"),
+            "warn": config.get(CONF_CHIP_WARN_COLOR, "warn"), "ok": config.get(CONF_CHIP_OK_COLOR, "ok")})
+        await publish_state(f"set/chip{slot}", f"{value}{' ' + unit if unit else ''}")
+        await publish_state(f"set/chip{slot}/color", color)
 
     async def publish_chips(_: Event | None = None) -> None:
         for slot in range(1, CHIP_COUNT + 1): await publish_chip(slot)
@@ -397,23 +604,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for slot in range(1, FOOTER_BUTTON_COUNT + 1):
             state_entity = config.get(footer_state_key(slot), "")
             state = hass.states.get(state_entity) if state_entity else None
-            await mqtt.async_publish(hass, f"{topic}/set/button{slot}/label", config.get(footer_label_key(slot), ""), 1, True)
-            await mqtt.async_publish(hass, f"{topic}/set/button{slot}/state", state.state if state else "stateless", 1, True)
-
-    async def play_favorite(slot: int) -> None:
-        payload_text = config.get(favorite_payload_key(slot), "").strip()
-        if not payload_text:
-            _LOGGER.debug("Ignoring unconfigured WallDisplay favourite %s", slot)
-            return
-        try:
-            payload = json.loads(payload_text)
-        except json.JSONDecodeError:
-            _LOGGER.warning("Ignoring WallDisplay favourite %s: payload is not valid JSON", slot)
-            return
-        if not isinstance(payload, dict):
-            _LOGGER.warning("Ignoring WallDisplay favourite %s: payload must be a JSON object", slot)
-            return
-        await hass.services.async_call("media_player", "play_media", {**payload, "entity_id": entity_id}, blocking=False)
+            await publish_state(f"set/button{slot}/label", config.get(footer_label_key(slot), ""))
+            await publish_state(f"set/button{slot}/state", state.state if state else "stateless")
 
     async def browse_media(payload_text: str) -> None:
         """Browse one page from the configured player and return compact MQTT data."""
@@ -437,19 +629,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise ValueError("Invalid media content ID")
             if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 10000:
                 raise ValueError("Invalid browse offset")
-            service_data: dict[str, Any] = {"entity_id": entity_id}
-            if content_type:
-                service_data["media_content_type"] = content_type
-            if content_id:
-                service_data["media_content_id"] = content_id
-            result = await hass.services.async_call(
-                "media_player", "browse_media", service_data,
-                blocking=True, return_response=True,
-            )
-            tree = _browse_tree(result, entity_id)
-            if not tree:
-                raise HomeAssistantError("Media browser returned no results")
-            response = _browse_items(tree, offset)
+            async def browse(kind: str | None, identifier: str | None) -> dict[str, Any]:
+                service_data: dict[str, Any] = {"entity_id": entity_id}
+                if kind:
+                    service_data["media_content_type"] = kind
+                if identifier:
+                    service_data["media_content_id"] = identifier
+                result = await hass.services.async_call(
+                    "media_player", "browse_media", service_data,
+                    blocking=True, return_response=True,
+                )
+                tree = _browse_tree(result, entity_id)
+                if not tree:
+                    raise HomeAssistantError("Media browser returned no results")
+                return tree
+
+            if content_type == FAVORITES_BROWSE_ID and content_id == FAVORITES_BROWSE_ID:
+                # The panel's Favourites button: open the player's own folder.
+                folder = _favorites_folder(await browse(None, None))
+                if folder is None:
+                    raise HomeAssistantError("This player has no favourites")
+                tree = await browse(folder.get("media_content_type"), folder.get("media_content_id"))
+            else:
+                tree = await browse(content_type, content_id)
+                if not content_type and not content_id:
+                    # Favourites have their own button on the panel.
+                    tree = _without_favorites(tree)
+            response, sources = _browse_items(tree, offset)
+            _add_thumbnails(response, sources, f"{content_type or ''}\0{content_id or ''}")
             await mqtt.async_publish(
                 hass, f"{topic}/set/media/browse", _bounded_browse_json(response), 1, False,
             )
@@ -466,6 +673,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await mqtt.async_publish(
                 hass, f"{topic}/set/media/browse", json.dumps(response, separators=(",", ":")), 1, False,
             )
+
+    def _add_thumbnails(response: dict[str, Any], sources: list[str], folder: str) -> None:
+        """Mark items with thumbnails and add the folder's thumbnail URL base."""
+        base_url = hass.config.internal_url or hass.config.external_url
+        resolved = [_artwork_url(hass, source) for source in sources]
+        offset = response["offset"]
+        flagged = False
+        for position, item in enumerate(response["items"]):
+            if offset + position < len(resolved) and resolved[offset + position]:
+                item["thumbnail"] = True
+                flagged = True
+        if base_url and flagged:
+            response["thumbnail_base"] = thumbnails.base_url(base_url, thumbnails.register(folder, resolved))
+        else:
+            for item in response["items"]:
+                item.pop("thumbnail", None)
 
     async def play_browse_item(payload_text: str) -> None:
         """Play a selected BrowseMedia item through Home Assistant."""
@@ -522,14 +745,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if service:
             await hass.services.async_call("media_player", service, {"entity_id": entity_id}, blocking=False)
             return
-        if command.startswith("favorite"):
-            try:
-                slot = int(command.removeprefix("favorite"))
-            except ValueError:
-                return
-            if 1 <= slot <= MEDIA_FAVORITE_COUNT:
-                await play_favorite(slot)
-            return
         if command.startswith("button"):
             try:
                 slot = int(command.removeprefix("button"))
@@ -555,7 +770,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entity = config.get(f"grid{slot}_state_entity", "")
             state = hass.states.get(entity) if entity else None
             value = state.state if state else ("unavailable" if entity else "stateless")
-            await mqtt.async_publish(hass, f"{topic}/set/grid/{slot}", json.dumps(grid_payload(config, slot, value)), 1, True)
+            await publish_state(f"set/grid/{slot}", json.dumps(grid_payload(config, slot, value)))
 
     async def handle_grid(message: mqtt.ReceiveMessage) -> None:
         if getattr(message, "retain", False):
@@ -575,9 +790,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.runtime_data.fire_footer_button(FOOTER_BUTTON_COUNT + slot)
 
     async def publish_all() -> None:
+        published.clear()
         # Each publisher can fail or wait independently of configuration and controls.
         await publish_independently(
-            publish_panel_configuration, publish_clock, publish_favorites,
+            publish_panel_configuration, publish_clock, clear_retired_favorites,
             publish_chips, publish_footers, publish_grid, publish_media, publish_media_power, publish_weather,
         )
 
@@ -602,7 +818,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(async_track_time_interval(hass, publish_clock, timedelta(minutes=1)))
     weather_sources = [entity for entity in [weather_entity, temperature_entity, humidity_entity, pressure_entity, wind_speed_entity, rainfall_entity, irradiance_entity] if entity]
     if weather_sources:
-        entry.async_on_unload(async_track_state_change_event(hass, weather_sources, publish_weather))
+        entry.async_on_unload(async_track_state_change_event(hass, weather_sources, schedule_weather))
     chip_entities = [config.get(chip_sensor_key(slot), "") for slot in range(1, CHIP_COUNT + 1)]
     entry.async_on_unload(async_track_state_change_event(hass, [entity for entity in chip_entities if entity], publish_chips))
     footer_entities = [config.get(footer_state_key(slot), "") for slot in range(1, FOOTER_BUTTON_COUNT + 1)]
