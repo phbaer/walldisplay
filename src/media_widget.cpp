@@ -55,7 +55,8 @@ public:
         row_ = lv_obj_create(page_);
         lv_obj_remove_style_all(row_);
         lv_obj_set_size(row_, kTextX + kTextWidth, kArtwork);
-        lv_obj_remove_flag(row_, (lv_obj_flag_t) (LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+        lv_obj_set_scrollable(row_, false);
+        lv_obj_set_clickable(row_, false);
         /* Title and details are centred against the cover. */
         const int32_t title_height = 2 * lv_font_get_line_height(font_ui_16());
         const int32_t detail_height = 3 * lv_font_get_line_height(font_ui_13());
@@ -86,7 +87,7 @@ public:
         lv_obj_set_style_bg_opa(placeholder_, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(placeholder_, 10, 0);
         lv_obj_align(placeholder_, LV_ALIGN_TOP_LEFT, 0, 0);
-        lv_obj_remove_flag(placeholder_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(placeholder_, false);
 
         lv_obj_t *symbol = create_icon_label(placeholder_, UI_ICON_MUSIC, UI_COLOR_TEXT_MUTED);
         lv_obj_center(symbol);
@@ -94,7 +95,7 @@ public:
         artwork_ = lv_image_create(row_);
         lv_obj_set_size(artwork_, kArtwork, kArtwork);
         lv_obj_align(artwork_, LV_ALIGN_TOP_LEFT, 0, 0);
-        lv_obj_add_flag(artwork_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(artwork_, true);
         return ESP_OK;
     }
 
@@ -132,15 +133,14 @@ public:
 
     void set_visible(bool visible) override {
         if (page_ == nullptr) return;
-        if (visible) lv_obj_clear_flag(page_, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(page_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(page_, !visible);
     }
 
     esp_err_t set_artwork(const uint16_t *pixels, size_t width, size_t height) {
         if (artwork_ == nullptr || placeholder_ == nullptr) return ESP_ERR_INVALID_STATE;
         if (pixels == nullptr || width == 0 || height == 0 || width > UINT16_MAX || height > UINT16_MAX) {
-            lv_obj_add_flag(artwork_, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(placeholder_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(artwork_, true);
+            lv_obj_set_hidden(placeholder_, false);
             return pixels == nullptr ? ESP_OK : ESP_ERR_INVALID_ARG;
         }
         artwork_dsc_ = {};
@@ -152,8 +152,8 @@ public:
         artwork_dsc_.data_size = static_cast<uint32_t>(width * height * 2);
         artwork_dsc_.data = reinterpret_cast<const uint8_t *>(pixels);
         lv_image_set_src(artwork_, &artwork_dsc_);
-        lv_obj_clear_flag(artwork_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(placeholder_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(artwork_, false);
+        lv_obj_set_hidden(placeholder_, true);
         return ESP_OK;
     }
 

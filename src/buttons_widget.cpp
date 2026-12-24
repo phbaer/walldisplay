@@ -27,7 +27,7 @@ lv_obj_t *create(lv_obj_t *parent) {
     lv_obj_set_size(page, UI_CONTENT_WIDTH, UI_CONTENT_HEIGHT);
     lv_obj_set_style_pad_all(page, UI_CONTENT_PAD, 0);
     lv_obj_set_style_pad_row(page, 12, 0);
-    lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(page, false);
     lv_obj_set_layout(page, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
     /* No page header: the tab names the page, and the buttons get the height. */
@@ -39,7 +39,7 @@ lv_obj_t *create(lv_obj_t *parent) {
     lv_obj_remove_style_all(grid);
     lv_obj_set_width(grid, LV_PCT(100));
     lv_obj_set_flex_grow(grid, 1);
-    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(grid, false);
     lv_obj_set_style_grid_column_dsc_array(grid, columns, 0);
     lv_obj_set_style_grid_row_dsc_array(grid, rows, 0);
     lv_obj_set_style_pad_column(grid, 12, 0);
@@ -64,14 +64,14 @@ lv_obj_t *create(lv_obj_t *parent) {
         lv_obj_set_style_text_font(s_grid_symbols[i], font_symbols_32(), 0);
         /* White in both states: the checked fill already shows "on". */
         lv_obj_set_style_text_color(s_grid_symbols[i], lv_color_hex(UI_COLOR_TEXT), 0);
-        lv_obj_add_flag(s_grid_symbols[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_grid_symbols[i], true);
         s_grid_labels[i] = lv_label_create(button);
         lv_obj_set_style_text_font(s_grid_labels[i], font_ui_16(), 0);
         lv_obj_set_style_text_color(s_grid_labels[i], lv_color_hex(UI_COLOR_TEXT), 0);
         lv_obj_set_width(s_grid_labels[i], LV_PCT(100));
         lv_label_set_long_mode(s_grid_labels[i], LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_align(s_grid_labels[i], LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(button, true);
     }
     root = page;
     return page;
@@ -97,15 +97,12 @@ esp_err_t update_slot(size_t index, const char *json) {
     if (!lvgl_port_lock(0)) { cJSON_Delete(root); return ESP_ERR_TIMEOUT; }
     lv_obj_t *button = s_grid_buttons[index];
     lv_label_set_text(s_grid_symbols[index], glyph);
-    if (has_symbol) lv_obj_clear_flag(s_grid_symbols[index], LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(s_grid_symbols[index], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_grid_symbols[index], !has_symbol);
     lv_label_set_text(s_grid_labels[index], label->valuestring);
     /* With a symbol the text keeps to one line below it. */
     lv_obj_set_height(s_grid_labels[index], has_symbol ? lv_font_get_line_height(font_ui_16()) : LV_SIZE_CONTENT);
-    if (has_label) lv_obj_clear_flag(s_grid_labels[index], LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(s_grid_labels[index], LV_OBJ_FLAG_HIDDEN);
-    if (has_label || has_symbol) lv_obj_clear_flag(button, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_grid_labels[index], !has_label);
+    lv_obj_set_hidden(button, !(has_label || has_symbol));
     if (on) lv_obj_add_state(button, LV_STATE_CHECKED);
     else lv_obj_clear_state(button, LV_STATE_CHECKED);
     if (strcmp(state->valuestring, "unavailable") == 0 || strcmp(state->valuestring, "unknown") == 0)
@@ -126,8 +123,7 @@ esp_err_t update_slot(size_t index, const char *json) {
         return valid ? update_slot(index, json) : ESP_ERR_INVALID_ARG;
     }
     void set_visible(bool visible) override {
-        if (visible) lv_obj_clear_flag(root, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(root, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(root, !visible);
     }
 };
 extern "C" buttons_widget_t *buttons_widget_create(lv_obj_t *parent) {

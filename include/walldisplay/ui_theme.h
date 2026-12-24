@@ -110,6 +110,6 @@ static inline lv_obj_t *create_icon_label(lv_obj_t *parent, const char *icon, ui
     lv_label_set_text(label, icon);
     lv_obj_set_style_text_font(label, font_icons_24(), 0);
     lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
-    lv_obj_remove_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(label, false);
     return label;
 }

@@ -7,7 +7,7 @@
 #include "esp_lvgl_port.h"
 #include "esp_log.h"
 #include "lvgl.h"
-#include "src/libs/qrcode/lv_qrcode.h"
+#include "lvgl.h"  /* Includes the QR code widget when LV_USE_QRCODE is on. */
 #include "cJSON.h"
 #include "walldisplay/ui_actions.h"
 #include "walldisplay/ui_theme.h"
@@ -181,7 +181,7 @@ static lv_obj_t *create_measurement_chip(lv_obj_t *parent, size_t index) {
     lv_obj_set_style_border_width(chip, 1, 0);
     lv_obj_set_style_border_color(chip, lv_color_hex(UI_COLOR_BORDER), 0);
     lv_obj_set_style_radius(chip, 6, 0);
-    lv_obj_remove_flag(chip, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(chip, false);
     lv_obj_set_layout(chip, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(chip, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(chip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -196,7 +196,7 @@ static lv_obj_t *create_measurement_chip(lv_obj_t *parent, size_t index) {
     lv_obj_set_style_text_color(icon, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
     lv_obj_set_width(icon, 18);  /* Glyphs differ in width; a fixed slot lines the values up. */
     lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(icon, true);
 
     lv_obj_t *label = lv_label_create(chip);
     lv_label_set_text(label, "--");
@@ -312,16 +312,16 @@ static void render_link_status_locked(void) {
     for (int link = 0; link < UI_LINK_COUNT && worst < 0; ++link)
         if (s_link_states[link] != UI_LINK_OK) worst = link;
     if (worst < 0) {
-        lv_obj_add_flag(s_link_label, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_remove_flag(s_date_label, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_link_label, true);
+        lv_obj_set_hidden(s_date_label, false);
         return;
     }
     const bool failed = s_link_states[worst] == UI_LINK_FAILED;
     lv_label_set_text_fmt(s_link_label, "%s %s", failed ? LV_SYMBOL_WARNING : LV_SYMBOL_REFRESH,
                           failed ? offline[worst] : connecting[worst]);
     lv_obj_set_style_text_color(s_link_label, lv_color_hex(link_color(s_link_states[worst])), 0);
-    lv_obj_remove_flag(s_link_label, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(s_date_label, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_link_label, false);
+    lv_obj_set_hidden(s_date_label, true);
 }
 
 /* Signal arcs from the received strength, in the bands phones commonly use:
@@ -412,7 +412,7 @@ static void create_top_bar(lv_obj_t *screen) {
     lv_obj_set_style_border_width(bar, 1, 0);
     lv_obj_set_style_border_color(bar, lv_color_hex(UI_COLOR_BORDER), 0);
     lv_obj_align(bar, LV_ALIGN_TOP_MID, 0, 0);
-    lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(bar, false);
 
     s_clock_label = lv_label_create(bar);
     lv_label_set_text(s_clock_label, "--:--");
@@ -442,13 +442,13 @@ static void create_top_bar(lv_obj_t *screen) {
     /* Glyph boxes carry about 4 px of space, so this puts the visible icons
      * at the same 8 px inset as the clock. */
     lv_obj_align(link_row, LV_ALIGN_TOP_RIGHT, -(UI_BAR_INSET - UI_LINK_ICON_INSET), UI_LINK_ICON_INSET);
-    lv_obj_clear_flag(link_row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(link_row, false);
     for (int link = 0; link < UI_LINK_COUNT; ++link) s_link_states[link] = UI_LINK_CONNECTING;
     /* Wi-Fi is drawn rather than a glyph, so the arcs can show the signal. */
     s_wifi_icon = lv_obj_create(link_row);
     lv_obj_remove_style_all(s_wifi_icon);
     lv_obj_set_size(s_wifi_icon, 22, 16);
-    lv_obj_remove_flag(s_wifi_icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(s_wifi_icon, false);
     lv_obj_add_event_cb(s_wifi_icon, wifi_icon_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
     s_home_icon = lv_label_create(link_row);
     lv_label_set_text(s_home_icon, LV_SYMBOL_HOME);
@@ -458,7 +458,7 @@ static void create_top_bar(lv_obj_t *screen) {
     for (size_t i = 0; i < UI_MAX_MEASUREMENT_CHIPS; ++i) {
         s_measurement_chips[i] = create_measurement_chip(bar, i);
         set_measurement_chip_color_locked(i, "neutral");
-        lv_obj_add_flag(s_measurement_chips[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_measurement_chips[i], true);
     }
 }
 
@@ -516,7 +516,7 @@ static lv_obj_t *create_media_row(int32_t width, int32_t y) {
     lv_obj_set_layout(row, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(row, UI_MEDIA_GAP, 0);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(row, false);
     lv_obj_align(row, LV_ALIGN_BOTTOM_LEFT, 0, y);
     return row;
 }
@@ -527,7 +527,7 @@ static void create_media_page(void) {
     lv_obj_set_style_bg_opa(s_media_page, LV_OPA_TRANSP, 0);
     lv_obj_set_size(s_media_page, UI_CONTENT_WIDTH, UI_CONTENT_HEIGHT);
     lv_obj_set_style_pad_all(s_media_page, UI_MEDIA_PAD, 0);
-    lv_obj_clear_flag(s_media_page, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(s_media_page, false);
     s_media_widget = media_widget_create(s_media_page);
 
     /* Two rows of equal buttons at the bottom: transport (accent-tinted) and,
@@ -551,7 +551,7 @@ static void create_media_page(void) {
     s_media_power_button = create_icon_button(transport, UI_ICON_POWER, UI_MEDIA_ROW, UI_MEDIA_ROW,
                                               "power_off", media_control_event_cb, false);
     tint_transport_button(s_media_power_button, LV_OPA_30);
-    lv_obj_add_flag(s_media_power_button, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_media_power_button, true);
 
     /* The player's own favourites and its library, opened in the browser. */
     lv_obj_t *browse = create_media_row(inner, -(UI_MEDIA_ROW + UI_MEDIA_GAP));
@@ -578,7 +578,7 @@ static void create_media_page(void) {
     s_media_volume_column = lv_obj_create(s_media_page);
     lv_obj_remove_style_all(s_media_volume_column);
     lv_obj_set_width(s_media_volume_column, MEDIA_WIDGET_SIDE_RESERVE - UI_MEDIA_GAP);
-    lv_obj_clear_flag(s_media_volume_column, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(s_media_volume_column, false);
     lv_obj_align(s_media_volume_column, LV_ALIGN_TOP_RIGHT, 0, 0);
     const int32_t column = MEDIA_WIDGET_SIDE_RESERVE - UI_MEDIA_GAP;
     lv_obj_t *volume_up = create_icon_button(s_media_volume_column, UI_ICON_VOLUME_UP, column, UI_TOUCH_TARGET - 12, "volume_up", media_control_event_cb, true);
@@ -593,7 +593,7 @@ static void create_media_page(void) {
     lv_slider_set_value(s_media_volume_slider, 50, LV_ANIM_OFF);
     lv_obj_set_ext_click_area(s_media_volume_slider, 16);
     /* Dragging the slider must not be taken for a page swipe. */
-    lv_obj_remove_flag(s_media_volume_slider, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_set_gesture_bubble(s_media_volume_slider, false);
     lv_obj_set_style_bg_color(s_media_volume_slider, lv_color_hex(0x1B3E57), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(s_media_volume_slider, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_radius(s_media_volume_slider, 4, LV_PART_MAIN);
@@ -665,7 +665,7 @@ static lv_obj_t *create_about_row(lv_obj_t *parent, const char *key) {
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(row, false);
     lv_obj_t *key_label = lv_label_create(row);
     lv_label_set_text(key_label, key);
     lv_obj_set_width(key_label, 132);
@@ -701,7 +701,7 @@ static void create_about_page(void) {
     lv_obj_set_layout(s_about_ap_section, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(s_about_ap_section, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_about_ap_section, 3, 0);
-    lv_obj_clear_flag(s_about_ap_section, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(s_about_ap_section, false);
     create_about_section(s_about_ap_section, "Setup access point");
     s_about_qr = lv_qrcode_create(s_about_ap_section);
     if (s_about_qr != NULL) lv_qrcode_set_size(s_about_qr, 128);
@@ -709,7 +709,7 @@ static void create_about_page(void) {
     s_about_values[ABOUT_AP_PASSWORD] = create_about_row(s_about_ap_section, "Password");
     s_about_values[ABOUT_AP_PORTAL] = create_about_row(s_about_ap_section, "Portal");
     lv_label_set_text(s_about_values[ABOUT_AP_PORTAL], "192.168.4.1");
-    lv_obj_add_flag(s_about_ap_section, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_about_ap_section, true);
 
     static const struct { about_row_t row; const char *key; } system_rows[] = {
         {ABOUT_NAME, "Panel"}, {ABOUT_FIRMWARE, "Firmware"}, {ABOUT_BUILD, "Build"},
@@ -761,10 +761,10 @@ static void refresh_about_page(void) {
                 snprintf(qr_data, sizeof(qr_data), "WIFI:T:WPA;S:%s;P:%s;;", ap_ssid, ap_password);
                 lv_qrcode_update(s_about_qr, qr_data, strlen(qr_data));
             }
-            lv_obj_clear_flag(s_about_ap_section, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(s_about_ap_section, false);
         }
     } else if (s_about_qr_ap_active) {
-        lv_obj_add_flag(s_about_ap_section, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_about_ap_section, true);
     }
     s_about_qr_ap_active = ap_active;
     esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
@@ -821,8 +821,7 @@ static void about_refresh_timer_cb(lv_timer_t *timer) {
 
 static void show_page_locked(panel_page_id_t id) {
     for (size_t i = 0; i < PANEL_PAGE_COUNT; ++i) {
-        if (i == (size_t)id) lv_obj_clear_flag(s_pages[i], LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(s_pages[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_pages[i], i != (size_t)id);
     }
     s_current_page = id;
     char page_topic[APP_TOPIC_MAX_LEN + 16];
@@ -878,7 +877,7 @@ static void update_content_layout_locked(void) {
     size_t visible_buttons = 0;
     lv_obj_t *last_visible = NULL;
     for (size_t i = 0; i < UI_MAX_DYNAMIC_BUTTONS; ++i) {
-        if (s_dynamic_buttons[i] != NULL && !lv_obj_has_flag(s_dynamic_buttons[i], LV_OBJ_FLAG_HIDDEN)) {
+        if (s_dynamic_buttons[i] != NULL && !lv_obj_is_hidden(s_dynamic_buttons[i])) {
             ++visible_buttons;
             lv_obj_set_style_border_width(s_dynamic_buttons[i], 1, 0);
             last_visible = s_dynamic_buttons[i];
@@ -912,12 +911,10 @@ static void update_content_layout_locked(void) {
                                              ? LV_BORDER_SIDE_LEFT
                                              : LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_height(s_page_nav, height);
-        if (nav_hidden) lv_obj_add_flag(s_page_nav, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_clear_flag(s_page_nav, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_page_nav, nav_hidden);
     }
     if (s_footer != NULL) {
-        if (footer_hidden) lv_obj_add_flag(s_footer, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_clear_flag(s_footer, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_footer, footer_hidden);
     }
 }
 
@@ -933,11 +930,10 @@ static void apply_layout_locked(void) {
             lv_label_set_text(s_page_nav_labels[i], s_page_nav_symbols[s_page_nav_targets[i]]);
             lv_label_set_text(s_page_nav_titles[i], s_layout.titles[s_page_nav_targets[i]]);
             /* Icons only by default; the layout's tab_titles adds the titles. */
-            if (s_layout.tab_titles) lv_obj_clear_flag(s_page_nav_titles[i], LV_OBJ_FLAG_HIDDEN);
-            else lv_obj_add_flag(s_page_nav_titles[i], LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(s_page_nav_buttons[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(s_page_nav_titles[i], !s_layout.tab_titles);
+            lv_obj_set_hidden(s_page_nav_buttons[i], false);
         } else {
-            lv_obj_add_flag(s_page_nav_buttons[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(s_page_nav_buttons[i], true);
         }
     }
     update_content_layout_locked();
@@ -964,7 +960,7 @@ static void create_tab_rail(lv_obj_t *screen) {
     lv_obj_set_size(s_page_nav, UI_TAB_RAIL_WIDTH, UI_CONTENT_HEIGHT);
     lv_obj_set_layout(s_page_nav, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(s_page_nav, LV_FLEX_FLOW_COLUMN);
-    lv_obj_clear_flag(s_page_nav, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(s_page_nav, false);
     lv_obj_align(s_page_nav, LV_ALIGN_TOP_RIGHT, 0, UI_TOP_BAR_HEIGHT);
     for (size_t i = 0; i < PANEL_MAX_PAGES; ++i) {
         s_page_nav_targets[i] = PANEL_PAGE_WEATHER;
@@ -994,7 +990,7 @@ static void create_tab_rail(lv_obj_t *screen) {
         lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_font(title, font_ui_14(), 0);
         lv_obj_set_style_text_color(title, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
-        lv_obj_remove_flag(title, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(title, false);
         s_page_nav_buttons[i] = button;
         s_page_nav_labels[i] = label;
         s_page_nav_titles[i] = title;
@@ -1019,7 +1015,7 @@ static void create_footer(lv_obj_t *screen) {
     lv_obj_set_style_border_color(s_footer, lv_color_hex(UI_COLOR_BORDER), 0);
     lv_obj_set_layout(s_footer, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(s_footer, LV_FLEX_FLOW_ROW);
-    lv_obj_clear_flag(s_footer, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(s_footer, false);
     lv_obj_align(s_footer, LV_ALIGN_BOTTOM_MID, 0, 0);
 
     /* One segmented strip: dividers instead of separate boxes, and the full
@@ -1047,14 +1043,14 @@ static void create_footer(lv_obj_t *screen) {
         lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(content, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(content, 8, 0);
-        lv_obj_remove_flag(content, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_flag(content, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_set_clickable(content, false);
+        lv_obj_set_event_bubble(content, true);
         lv_obj_align(content, LV_ALIGN_CENTER, 0, -3);  /* Clear of the indicator below. */
 
         lv_obj_t *symbol = lv_label_create(content);
         lv_obj_set_style_text_font(symbol, font_icons_24(), 0);
         lv_obj_set_style_text_color(symbol, lv_color_hex(0xE5EAF0), 0);
-        lv_obj_add_flag(symbol, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(symbol, true);
 
         lv_obj_t *label = lv_label_create(content);
         lv_label_set_text(label, "-");
@@ -1070,11 +1066,11 @@ static void create_footer(lv_obj_t *screen) {
         lv_obj_set_size(indicator, 32, 4);
         lv_obj_set_style_radius(indicator, 2, 0);
         lv_obj_set_style_bg_opa(indicator, LV_OPA_COVER, 0);
-        lv_obj_remove_flag(indicator, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(indicator, false);
         lv_obj_align(indicator, LV_ALIGN_BOTTOM_MID, 0, -5);
-        lv_obj_add_flag(indicator, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(indicator, true);
 
-        lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(button, true);
         s_dynamic_buttons[i] = button;
         s_dynamic_button_labels[i] = label;
         s_dynamic_button_indicators[i] = indicator;
@@ -1090,8 +1086,8 @@ static void create_update_screen(lv_obj_t *screen) {
     lv_obj_set_size(s_update_screen, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(s_update_screen, lv_color_hex(0x000000), 0);
     lv_obj_set_style_bg_opa(s_update_screen, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(s_update_screen, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(s_update_screen, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_scrollable(s_update_screen, false);
+    lv_obj_set_clickable(s_update_screen, true);
 
     lv_obj_t *update_title = lv_label_create(s_update_screen);
     lv_label_set_text(update_title, "Firmware update");
@@ -1114,7 +1110,7 @@ static void create_update_screen(lv_obj_t *screen) {
     lv_obj_set_style_bg_opa(s_update_progress_bar, LV_OPA_COVER, LV_PART_INDICATOR);
     lv_bar_set_range(s_update_progress_bar, 0, 100);
     lv_bar_set_value(s_update_progress_bar, 0, LV_ANIM_OFF);
-    lv_obj_add_flag(s_update_screen, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_update_screen, true);
 }
 
 static esp_err_t set_label_text(lv_obj_t *label, const char *text) {
@@ -1138,7 +1134,7 @@ esp_err_t ui_init(const display_board_handle_t *board) {
     }
     lv_obj_set_style_bg_color(screen, lv_color_hex(UI_COLOR_SURFACE_ALT), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(screen, false);
 
     /* The wallpaper shows in the main area. Pages are transparent; tabs,
      * cards, controls and the library are frosted glass (ui_glass.h), so
@@ -1146,16 +1142,16 @@ esp_err_t ui_init(const display_board_handle_t *board) {
     s_background = lv_image_create(screen);
     lv_image_set_src(s_background, &ui_panel_background);
     lv_obj_center(s_background);
-    lv_obj_clear_flag(s_background, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(s_background, false);
     ui_glass_init(&ui_panel_background);
 
     s_main_area = lv_obj_create(screen);
     lv_obj_remove_style_all(s_main_area);
     lv_obj_set_size(s_main_area, UI_CONTENT_WIDTH, UI_CONTENT_HEIGHT);
-    lv_obj_clear_flag(s_main_area, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(s_main_area, false);
     lv_obj_align(s_main_area, LV_ALIGN_TOP_LEFT, 0, UI_TOP_BAR_HEIGHT);
     /* Children bubble gestures; stop them here so swipes on any page arrive. */
-    lv_obj_remove_flag(s_main_area, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_set_gesture_bubble(s_main_area, false);
     lv_obj_add_event_cb(s_main_area, content_gesture_event_cb, LV_EVENT_GESTURE, NULL);
 
     s_weather_widget = weather_widget_create(s_main_area);
@@ -1271,8 +1267,7 @@ esp_err_t ui_set_media_power(const char *power_text) {
     const bool visible = cJSON_IsTrue(configured);
     const bool active = visible && (strcmp(state->valuestring, "on") == 0 || strcmp(state->valuestring, "true") == 0);
     if (!lvgl_port_lock(0)) { cJSON_Delete(root); return ESP_ERR_TIMEOUT; }
-    if (visible) lv_obj_clear_flag(s_media_power_button, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(s_media_power_button, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_media_power_button, !visible);
     if (active) lv_obj_add_state(s_media_power_button, LV_STATE_CHECKED);
     else lv_obj_clear_state(s_media_power_button, LV_STATE_CHECKED);
     lvgl_port_unlock();
@@ -1305,12 +1300,9 @@ esp_err_t ui_set_ha_state(const char *state_text) { return set_link_state(UI_LIN
 static void refresh_footer_button_locked(size_t index) {
     const bool has_label = s_dynamic_button_has_label[index];
     const bool has_symbol = s_dynamic_button_has_symbol[index];
-    if (has_label) lv_obj_clear_flag(s_dynamic_button_labels[index], LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(s_dynamic_button_labels[index], LV_OBJ_FLAG_HIDDEN);
-    if (has_symbol) lv_obj_clear_flag(s_dynamic_button_symbols[index], LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(s_dynamic_button_symbols[index], LV_OBJ_FLAG_HIDDEN);
-    if (has_label || has_symbol) lv_obj_clear_flag(s_dynamic_buttons[index], LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(s_dynamic_buttons[index], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_dynamic_button_labels[index], !has_label);
+    lv_obj_set_hidden(s_dynamic_button_symbols[index], !has_symbol);
+    lv_obj_set_hidden(s_dynamic_buttons[index], !(has_label || has_symbol));
     update_content_layout_locked();
 }
 
@@ -1363,9 +1355,9 @@ esp_err_t ui_set_button_state(size_t index, const char *state_text) {
     const bool active = string_equals_ci(state_text, "on") || string_equals_ci(state_text, "true");
     if (stateful) {
         lv_obj_set_style_bg_color(indicator, lv_color_hex(active ? UI_COLOR_ACCENT : 0x59636F), 0);
-        lv_obj_clear_flag(indicator, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(indicator, false);
     } else {
-        lv_obj_add_flag(indicator, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(indicator, true);
     }
     if (stateful && active) lv_obj_add_state(button, LV_STATE_CHECKED);
     else lv_obj_clear_state(button, LV_STATE_CHECKED);
@@ -1382,10 +1374,10 @@ esp_err_t ui_set_measurement_chip(size_t index, const char *chip_text) {
         return ESP_ERR_INVALID_STATE;
     }
     if (chip_text[0] == '\0') {
-        lv_obj_add_flag(s_measurement_chips[index], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_measurement_chips[index], true);
     } else {
         lv_label_set_text(label, chip_text);
-        lv_obj_clear_flag(s_measurement_chips[index], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_measurement_chips[index], false);
     }
     lvgl_port_unlock();
     return ESP_OK;
@@ -1404,8 +1396,7 @@ esp_err_t ui_set_measurement_chip_icon(size_t index, const char *icon_name) {
         return ESP_ERR_INVALID_STATE;
     }
     lv_label_set_text(icon, glyph);
-    if (known) lv_obj_remove_flag(icon, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(icon, !known);
     lvgl_port_unlock();
     return ESP_OK;
 }
@@ -1425,7 +1416,7 @@ esp_err_t ui_show_update_screen(void) {
         return ESP_ERR_INVALID_STATE;
     }
     media_browser_close(s_media_browser);
-    lv_obj_clear_flag(s_update_screen, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_update_screen, false);
     lv_label_set_text(s_update_detail_label, "Preparing update...");
     lv_bar_set_value(s_update_progress_bar, 0, LV_ANIM_OFF);
     lv_obj_move_foreground(s_update_screen);
@@ -1464,7 +1455,7 @@ esp_err_t ui_hide_update_screen(void) {
         lvgl_port_unlock();
         return ESP_ERR_INVALID_STATE;
     }
-    lv_obj_add_flag(s_update_screen, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_update_screen, true);
     lvgl_port_unlock();
     return ESP_OK;
 }

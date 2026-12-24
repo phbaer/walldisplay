@@ -70,7 +70,7 @@ static const lv_image_dsc_t *weather_image_for_condition(const char *condition) 
 static lv_obj_t *create_weather_icon(lv_obj_t *parent, int size) {
     lv_obj_t *icon = lv_image_create(parent);
     lv_obj_set_size(icon, size, size);
-    lv_obj_clear_flag(icon, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(icon, false);
     lv_image_set_src(icon, &ui_weather_unknown);
     lv_image_set_scale(icon, (uint16_t) ((size * 256) / 72));
     return icon;
@@ -285,8 +285,8 @@ float rain_full_ = UI_WEATHER_RAIN_FULL_MM;
             const bool warm = y < base;
             const lv_color_t color = lv_color_hex(warm ? UI_WEATHER_WARM_COLOR : UI_WEATHER_COLD_COLOR);
             const lv_opa_t strong = x > now_x ? LV_OPA_20 : LV_OPA_40;
-            column.bg_grad.stops[0] = {color, (lv_opa_t) (warm ? strong : LV_OPA_0), 0};
-            column.bg_grad.stops[1] = {color, (lv_opa_t) (warm ? LV_OPA_0 : strong), 255};
+            column.bg_grad.stops[0] = {color, warm ? strong : (lv_opa_t) LV_OPA_0, 0};
+            column.bg_grad.stops[1] = {color, warm ? (lv_opa_t) LV_OPA_0 : strong, 255};
             const lv_area_t strip = {x, LV_MIN(y, base), x, LV_MAX(y, base)};
             lv_draw_rect(layer, &column, &strip);
         }
@@ -418,7 +418,7 @@ lv_obj_t *create(lv_obj_t *parent) {
     lv_obj_set_style_bg_opa(page, LV_OPA_TRANSP, 0);  /* The wallpaper shows behind the page. */
     lv_obj_set_size(page, UI_CONTENT_WIDTH, UI_CONTENT_HEIGHT);
     lv_obj_set_style_pad_all(page, UI_CONTENT_PAD, 0);
-    lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(page, false);
 
     s_weather_icons[0] = create_weather_icon(page, 88);
     lv_obj_align(s_weather_icons[0], LV_ALIGN_TOP_LEFT, 0, 4);
@@ -436,7 +436,7 @@ lv_obj_t *create(lv_obj_t *parent) {
         s_weather_metric_containers[i] = lv_obj_create(page);
         lv_obj_remove_style_all(s_weather_metric_containers[i]);
         lv_obj_set_size(s_weather_metric_containers[i], UI_WEATHER_METRIC_WIDTH, UI_WEATHER_METRIC_ROW);
-        lv_obj_add_flag(s_weather_metric_containers[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_weather_metric_containers[i], true);
 
         lv_obj_t *symbol = lv_label_create(s_weather_metric_containers[i]);
         lv_label_set_text(symbol, metric_symbols[i]);
@@ -456,9 +456,10 @@ lv_obj_t *create(lv_obj_t *parent) {
     lv_obj_remove_style_all(s_weather_graph);
     lv_obj_set_size(s_weather_graph, LV_PCT(100), UI_CONTENT_HEIGHT - 2 * UI_CONTENT_PAD - UI_WEATHER_TOP_HEIGHT - UI_WEATHER_CARD_HEIGHT - 8);
     lv_obj_align(s_weather_graph, LV_ALIGN_TOP_LEFT, 0, UI_WEATHER_TOP_HEIGHT);
-    lv_obj_remove_flag(s_weather_graph, (lv_obj_flag_t) (LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+    lv_obj_set_scrollable(s_weather_graph, false);
+    lv_obj_set_clickable(s_weather_graph, false);
     lv_obj_add_event_cb(s_weather_graph, graph_draw_cb, LV_EVENT_DRAW_MAIN, this);
-    lv_obj_add_flag(s_weather_graph, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_weather_graph, true);
     lv_obj_add_event_cb(page, page_size_cb, LV_EVENT_SIZE_CHANGED, this);
 
     static const char *default_days[UI_FORECAST_DAYS] = {"Tomorrow", "+2 days", "+3 days"};
@@ -509,7 +510,7 @@ esp_err_t update(const char *weather_text) override {
     cJSON *root = cJSON_Parse(weather_text);
     if (!cJSON_IsObject(root)) {
         for (size_t i = 0; i < UI_WEATHER_METRICS; ++i) {
-            lv_obj_add_flag(s_weather_metric_containers[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(s_weather_metric_containers[i], true);
         }
         lv_label_set_text(s_weather_temperature_label, "--°");
         set_weather_icon(s_weather_icons[0], weather_text);
@@ -540,7 +541,7 @@ esp_err_t update(const char *weather_text) override {
     size_t visible_metrics = 0;
     for (size_t i = 0; i < UI_WEATHER_METRICS; ++i) {
         if (!cJSON_IsNumber(metric_values[i])) {
-            lv_obj_add_flag(s_weather_metric_containers[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(s_weather_metric_containers[i], true);
             continue;
         }
         char metric_text[24];
@@ -551,7 +552,7 @@ esp_err_t update(const char *weather_text) override {
         lv_label_set_text(s_weather_metric_labels[i], metric_text);
         lv_obj_align(s_weather_metric_containers[i], LV_ALIGN_TOP_RIGHT, 0,
                      (int) (visible_metrics++ * UI_WEATHER_METRIC_ROW));
-        lv_obj_clear_flag(s_weather_metric_containers[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_weather_metric_containers[i], false);
     }
     lv_label_set_text(s_weather_temperature_label, temperature_text);
     set_weather_icon(s_weather_icons[0], condition_text);
@@ -645,8 +646,7 @@ esp_err_t update(const char *weather_text) override {
     const char *unit = cJSON_IsString(forecast_unit) && forecast_unit->valuestring[0] ? forecast_unit->valuestring : "mm";
     snprintf(rain_unit_, sizeof(rain_unit_), "%s", unit);
     rain_full_ = strcmp(rain_unit_, "in") == 0 ? UI_WEATHER_RAIN_FULL_IN : UI_WEATHER_RAIN_FULL_MM;
-    if (trend_count <= 1) lv_obj_add_flag(s_weather_graph, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_clear_flag(s_weather_graph, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(s_weather_graph, trend_count <= 1);
     lv_obj_invalidate(s_weather_graph);
 
     cJSON_Delete(root);
@@ -677,8 +677,7 @@ esp_err_t update(const char *weather_text) override {
     }
 
     void set_visible(bool visible) override {
-        if (visible) lv_obj_clear_flag(root, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(root, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(root, !visible);
     }
 };
 extern "C" weather_widget_t *weather_widget_create(lv_obj_t *parent) {

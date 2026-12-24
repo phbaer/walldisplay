@@ -200,12 +200,12 @@ lv_obj_t *create_status_row(lv_obj_t *parent) {
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, LV_PCT(100), 48);
-    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(row, false);
     lv_obj_t *label = lv_label_create(row);
     lv_obj_set_style_text_font(label, font_ui_16(), 0);
     lv_obj_set_style_text_color(label, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
     lv_obj_center(label);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(row, true);
     return row;
 }
 
@@ -217,8 +217,8 @@ public:
         lv_obj_set_style_bg_opa(panel_, LV_OPA_TRANSP, 0);
         ui_glass_apply(panel_, &UI_GLASS_SHEET);  /* Frosted wallpaper behind the list. */
         lv_obj_set_size(panel_, UI_SCREEN_SIZE, UI_SCREEN_SIZE);
-        lv_obj_remove_flag(panel_, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_flag(panel_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_scrollable(panel_, false);
+        lv_obj_set_hidden(panel_, true);
 
         create_header();
         create_list();
@@ -267,7 +267,7 @@ public:
             std::snprintf(title_, sizeof(title_), "Music library");
         }
         lv_obj_move_foreground(panel_);
-        lv_obj_remove_flag(panel_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(panel_, false);
         request(Request::Replace, 0, 0);
     }
 
@@ -278,7 +278,7 @@ public:
         ++generation_;
         media_thumbnails_begin(generation_, "");
         count_ = 0;
-        lv_obj_add_flag(panel_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(panel_, true);
         /* Return the thumbnail pool; the browser is used only occasionally. */
         for (auto &item : items_) item.thumbnail = nullptr;
         heap_caps_free(pool_);
@@ -334,7 +334,7 @@ private:
         lv_obj_set_style_border_side(header, LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_style_border_width(header, 1, 0);
         lv_obj_set_style_border_color(header, lv_color_hex(UI_COLOR_BORDER), 0);
-        lv_obj_remove_flag(header, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scrollable(header, false);
         lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
 
         back_ = create_flat_icon_button(header, UI_ICON_CHEVRON_LEFT, UI_TOUCH_TARGET);
@@ -368,8 +368,8 @@ private:
         top_row_ = create_status_row(list_);
         for (size_t i = 0; i < kWindow; ++i) create_cell(i);
         bottom_row_ = create_status_row(list_);
-        lv_obj_add_flag(top_row_, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_flag(bottom_row_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(top_row_, true);
+        lv_obj_set_clickable(bottom_row_, true);
         lv_obj_add_event_cb(top_row_, edge_retry_cb, LV_EVENT_CLICKED, this);
         lv_obj_add_event_cb(bottom_row_, edge_retry_cb, LV_EVENT_CLICKED, this);
     }
@@ -378,8 +378,8 @@ private:
         Cell &cell = cells_[index];
         cell.root = lv_obj_create(list_);
         lv_obj_remove_style_all(cell.root);
-        lv_obj_remove_flag(cell.root, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_flag(cell.root, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_scrollable(cell.root, false);
+        lv_obj_set_clickable(cell.root, true);
         lv_obj_set_style_bg_color(cell.root, lv_color_hex(UI_COLOR_CONTROL_PRESSED), LV_STATE_PRESSED);
         lv_obj_set_style_bg_opa(cell.root, LV_OPA_COVER, LV_STATE_PRESSED);
         lv_obj_set_style_radius(cell.root, 10, 0);
@@ -387,8 +387,8 @@ private:
 
         cell.art = lv_obj_create(cell.root);
         lv_obj_remove_style_all(cell.art);
-        lv_obj_remove_flag(cell.art, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_remove_flag(cell.art, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_scrollable(cell.art, false);
+        lv_obj_set_clickable(cell.art, false);
         lv_obj_set_style_bg_color(cell.art, lv_color_hex(UI_COLOR_CONTROL), 0);
         lv_obj_set_style_bg_opa(cell.art, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(cell.art, 8, 0);
@@ -396,8 +396,8 @@ private:
         cell.icon = create_icon_label(cell.art, UI_ICON_MUSIC, UI_COLOR_TEXT_MUTED);
         lv_obj_center(cell.icon);
         cell.image = lv_image_create(cell.art);
-        lv_obj_remove_flag(cell.image, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_flag(cell.image, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_clickable(cell.image, false);
+        lv_obj_set_hidden(cell.image, true);
 
         cell.title = lv_label_create(cell.root);
         lv_label_set_long_mode(cell.title, LV_LABEL_LONG_DOT);
@@ -418,12 +418,12 @@ private:
         lv_obj_remove_style_all(cell.divider);
         lv_obj_set_style_bg_color(cell.divider, lv_color_hex(UI_COLOR_BORDER), 0);
         lv_obj_set_style_bg_opa(cell.divider, LV_OPA_COVER, 0);
-        lv_obj_remove_flag(cell.divider, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(cell.divider, false);
 
         cell.dsc = {};
         cell.dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
         cell.dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-        lv_obj_add_flag(cell.root, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(cell.root, true);
     }
 
     void create_strip() {
@@ -435,7 +435,7 @@ private:
         lv_obj_set_style_border_side(strip, LV_BORDER_SIDE_TOP, 0);
         lv_obj_set_style_border_width(strip, 1, 0);
         lv_obj_set_style_border_color(strip, lv_color_hex(UI_COLOR_BORDER), 0);
-        lv_obj_remove_flag(strip, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scrollable(strip, false);
         lv_obj_align(strip, LV_ALIGN_BOTTOM_MID, 0, 0);
         lv_obj_t *note = create_icon_label(strip, UI_ICON_MUSIC, UI_COLOR_ACCENT);
         lv_obj_align(note, LV_ALIGN_LEFT_MID, 16, 0);
@@ -485,7 +485,7 @@ private:
                 lv_obj_set_style_bg_color(cell.play, lv_color_hex(UI_COLOR_ACCENT_FILL), 0);
                 lv_obj_set_style_bg_opa(cell.play, LV_OPA_COVER, 0);
                 lv_obj_align(cell.play, LV_ALIGN_TOP_RIGHT, -4, kGridCover - 48);
-                lv_obj_add_flag(cell.divider, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(cell.divider, true);
             } else {
                 lv_obj_set_size(cell.root, LV_PCT(100), kRowHeight);
                 lv_obj_set_size(cell.art, kRowArt, kRowArt);
@@ -498,7 +498,7 @@ private:
                 lv_obj_align(cell.chevron, LV_ALIGN_RIGHT_MID, -16, 0);
                 lv_obj_set_size(cell.divider, UI_SCREEN_SIZE - kRowTextX, 1);
                 lv_obj_align(cell.divider, LV_ALIGN_BOTTOM_LEFT, kRowTextX, 0);
-                lv_obj_remove_flag(cell.divider, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(cell.divider, false);
             }
         }
     }
@@ -506,7 +506,7 @@ private:
     void render_cell(size_t index) {
         Cell &cell = cells_[index];
         if (index >= count_) {
-            lv_obj_add_flag(cell.root, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(cell.root, true);
             return;
         }
         Item &item = items_[index];
@@ -516,47 +516,42 @@ private:
             cell.dsc.data = reinterpret_cast<const uint8_t *>(item.thumbnail);
             lv_image_set_src(cell.image, &cell.dsc);
             lv_obj_invalidate(cell.image);
-            lv_obj_remove_flag(cell.image, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(cell.image, false);
         } else {
-            lv_obj_add_flag(cell.image, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(cell.image, true);
         }
         /* Folders open on tap; items that can also play get a separate play
          * target, and play-only items play on a tap of the whole row. */
         const bool separate_play = item.can_play && item.can_expand;
-        if (separate_play) lv_obj_remove_flag(cell.play, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(cell.play, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(cell.play, !separate_play);
         if (grid_) {
-            lv_obj_add_flag(cell.chevron, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(cell.chevron, true);
         } else {
             lv_label_set_text(cell.chevron, item.can_expand ? UI_ICON_CHEVRON_RIGHT : item.can_play ? UI_ICON_PLAY : "");
-            lv_obj_remove_flag(cell.chevron, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(cell.chevron, false);
             const int32_t trailing = separate_play ? 40 + UI_TOUCH_TARGET : 48;
             lv_obj_set_width(cell.title, UI_SCREEN_SIZE - kRowTextX - trailing - 8);
             lv_obj_align(cell.title, LV_ALIGN_LEFT_MID, kRowTextX, 0);
         }
-        lv_obj_remove_flag(cell.root, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(cell.root, false);
     }
 
     void set_edge_row(lv_obj_t *row, const char *text) {
         lv_label_set_text(lv_obj_get_child(row, 0), text != nullptr ? text : "");
-        if (text != nullptr && text[0] != '\0') lv_obj_remove_flag(row, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(row, !(text != nullptr && text[0] != '\0'));
     }
 
     void render() {
         lv_label_set_text(heading_, title_);
-        if (depth_ == 0) lv_obj_add_flag(back_, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_remove_flag(back_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(back_, depth_ == 0);
 
         const bool replacing = request_ == Request::Replace;
         const bool replace_failed = error_ != nullptr && error_request_ == Request::Replace;
         const char *status = replacing ? "Loading…" : replace_failed ? error_ :
                              (count_ == 0 && open_) ? "This folder is empty" : "";
         lv_label_set_text(status_, status);
-        if (replace_failed) lv_obj_remove_flag(retry_, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(retry_, LV_OBJ_FLAG_HIDDEN);
-        if (replacing || replace_failed) lv_obj_add_flag(list_, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_remove_flag(list_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(retry_, !replace_failed);
+        lv_obj_set_hidden(list_, replacing || replace_failed);
 
         for (size_t i = 0; i < kWindow; ++i) render_cell(i);
         const bool edge_error = error_ != nullptr && !replace_failed;
