@@ -1,4 +1,4 @@
-# Paste the entire mapping into WallDisplay Sync → Copy / paste YAML configuration.
+# Paste the entire mapping into WallDisplay Sync → YAML configuration.
 # This is an integration editor document, not a configuration.yaml integration block.
 panel_topic: panel/living-room
 panel_name: walldisplay-living-room
@@ -13,8 +13,10 @@ page4: none
 page5: none
 default_page: weather
 grid1_label: Lights
+grid1_icon: light
 grid1_state_entity: light.living_room
 grid2_label: Movie night
+grid2_icon: movie
 dim_after: 300
 screen_off_after: 600
 dim_brightness: 20
@@ -40,19 +42,28 @@ chip4_warn_above: ''
 chip4_warn_below: ''
 chip4_alert_below: ''
 footer1_label: ''
+footer1_icon: none
 footer2_label: ''
+footer2_icon: none
 footer3_label: ''
+footer3_icon: none
 footer4_label: ''
+footer4_icon: none
 footer5_label: ''
+footer5_icon: none
 weather_title: Weather
 media_title: Media
 buttons_title: Buttons
 about_title: About
 tab_titles: false
 grid3_label: ''
+grid3_icon: none
 grid4_label: ''
+grid4_icon: none
 grid5_label: ''
+grid5_icon: none
 grid6_label: ''
+grid6_icon: none
 media_power_switch: ''
 temperature_entity: ''
 humidity_entity: ''
@@ -61,9 +72,13 @@ wind_speed_entity: ''
 rainfall_entity: ''
 irradiance_entity: ''
 chip1_sensor: ''
+chip1_icon: auto
 chip2_sensor: ''
+chip2_icon: auto
 chip3_sensor: ''
+chip3_icon: auto
 chip4_sensor: ''
+chip4_icon: auto
 footer1_state_entity: ''
 footer2_state_entity: ''
 footer3_state_entity: ''

@@ -32,6 +32,9 @@ cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Iinclude \
     tests/test_config_persistence.c src/page_manager.c \
     managed_components/espressif__cjson/cJSON/cJSON.c -lm -o "$test_binary"
 "$test_binary"
+cc -std=c11 -Wall -Wextra -Werror -Iinclude \
+    src/ui_symbols.c tests/test_ui_symbols.c -o "$test_binary"
+"$test_binary"
 
 grep -qx 'CONFIG_LV_USE_CUSTOM_MALLOC=y' sdkconfig.defaults
 cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Imanaged_components/lvgl__lvgl \

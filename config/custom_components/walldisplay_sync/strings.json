@@ -3,185 +3,413 @@
     "step": {
       "user": {
         "title": "WallDisplay Sync",
+        "description": "Set up the panel with forms, or paste a YAML configuration exported from another entry.",
         "menu_options": {
-          "guided": "Configure using forms",
-          "yaml": "Paste YAML configuration"
+          "guided": "Set up with forms",
+          "yaml": "Paste a YAML configuration"
+        }
+      },
+      "guided": {
+        "title": "Panel and media player",
+        "description": "Which panel to synchronize. You can change everything else in the next menu.",
+        "data": {
+          "panel_topic": "Panel MQTT topic",
+          "panel_name": "Panel name",
+          "media_entity": "Media player",
+          "media_power_switch": "Media power switch"
+        },
+        "data_description": {
+          "panel_topic": "The panel's base topic, as set in its setup portal, for example wd/living-room. It cannot change for an existing entry.",
+          "panel_name": "Shown on the About page. The panel derives its network hostname from it.",
+          "media_entity": "Optional. The player for the media page, its favourites and its music library.",
+          "media_power_switch": "Optional. A switch that powers the player or its amplifier; the media page shows a power button for it."
         }
       },
       "configure": {
-        "title": "Configure WallDisplay Sync",
+        "title": "Set up WallDisplay Sync",
+        "description": "Pick what to change. Your changes are kept while you move between the parts; nothing is applied until you select Finish setup.",
         "menu_options": {
           "basic": "Panel and media player",
-          "display": "Display and weather",
-          "chips": "Measurement chips",
+          "pages": "Pages and tabs",
+          "weather": "Weather",
+          "display": "Clock and screen",
+          "chips": "Header chips",
           "footer": "Footer buttons",
-          "finish": "Finish setup",
-          "pages": "Pages and navigation",
           "grid": "Buttons page",
+          "screenshots": "Screenshots",
           "updates": "Firmware updates",
-          "yaml": "Copy / paste YAML configuration"
+          "yaml": "YAML configuration",
+          "finish": "Finish setup"
         }
       },
       "basic": {
         "title": "Panel and media player",
+        "description": "Which panel this entry synchronizes, and the media player its media page controls.",
         "data": {
           "panel_topic": "Panel MQTT topic",
-          "panel_name": "Panel display name",
+          "panel_name": "Panel name",
           "media_entity": "Media player",
-          "media_power_switch": "Media power switch (optional)"
+          "media_power_switch": "Media power switch"
+        },
+        "data_description": {
+          "panel_topic": "The panel's base topic, as set in its setup portal, for example wd/living-room. It cannot change for an existing entry.",
+          "panel_name": "Shown on the About page. The panel derives its network hostname from it.",
+          "media_entity": "Optional. The player for the media page, its favourites and its music library.",
+          "media_power_switch": "Optional. A switch that powers the player or its amplifier; the media page shows a power button for it."
         }
       },
       "updates": {
         "title": "Firmware updates",
-        "description": "Use an HTTPS Forgejo-compatible releases API. Leave the default to follow the WallDisplay project releases, or leave it empty to disable update checks.",
+        "description": "Where Home Assistant looks for new panel firmware.",
         "data": {
-          "update_api_url": "Firmware release API URL"
+          "update_api_url": "Release API URL"
+        },
+        "data_description": {
+          "update_api_url": "An HTTPS Forgejo-compatible releases API. Keep the default to follow the WallDisplay releases; leave it empty to turn update checks off."
         }
       },
       "display": {
-        "title": "Display and weather",
+        "title": "Clock and screen",
         "data": {
-          "weather_entity": "Weather entity (optional)",
-          "temperature_entity": "Temperature sensor (optional)",
-          "humidity_entity": "Humidity sensor (optional)",
-          "pressure_entity": "Pressure sensor (optional)",
-          "wind_speed_entity": "Wind speed sensor (optional)",
-          "rainfall_entity": "Rainfall sensor (optional)",
-          "irradiance_entity": "Solar irradiance sensor (optional)",
           "time_format": "Clock format",
-          "dim_after": "Dim display after (seconds)",
-          "screen_off_after": "Turn screen off after dimming (seconds)",
-          "dim_brightness": "Dim brightness (percent)",
-          "screenshots_enabled": "Enable authenticated screenshots (requires configured token)",
-          "screenshot_token": "Screenshot preview token (same token configured on the panel)",
-          "screenshot_preview_only": "Preview only: keep synchronization in the MQTT Sync blueprint"
+          "dim_after": "Dim after",
+          "screen_off_after": "Screen off after dimming",
+          "dim_brightness": "Dimmed brightness"
+        },
+        "data_description": {
+          "dim_after": "Seconds without a touch before the display dims; 0 never dims.",
+          "screen_off_after": "Seconds after dimming before the screen turns off; 0 keeps it dimmed.",
+          "dim_brightness": "Brightness while dimmed. A tap on a dark screen only wakes it."
+        }
+      },
+      "weather": {
+        "title": "Weather",
+        "description": "The weather page shows the current conditions, a 24-hour graph with the next 12 hours, and a three-day forecast.",
+        "data": {
+          "weather_entity": "Weather entity"
+        },
+        "data_description": {
+          "weather_entity": "Optional. Conditions and forecast; an hourly forecast adds the next 12 hours, rain and pressure to the graph."
+        },
+        "sections": {
+          "sensors": {
+            "name": "Your own sensors (optional)",
+            "description": "Measured values replace the weather entity's, and their Recorder history draws the graph.",
+            "data": {
+              "temperature_entity": "Outdoor temperature",
+              "humidity_entity": "Humidity",
+              "pressure_entity": "Air pressure",
+              "wind_speed_entity": "Wind speed",
+              "rainfall_entity": "Rain",
+              "irradiance_entity": "Solar irradiance"
+            },
+            "data_description": {
+              "rainfall_entity": "A rain counter or a rain rate; the graph shows its hourly amounts."
+            }
+          }
+        }
+      },
+      "screenshots": {
+        "title": "Screenshots",
+        "description": "Let Home Assistant capture the panel's screen, for example for a dashboard preview.",
+        "data": {
+          "screenshots_enabled": "Enable screenshots",
+          "screenshot_token": "Screenshot token",
+          "screenshot_preview_only": "Preview only"
+        },
+        "data_description": {
+          "screenshot_token": "The same token as in the panel's setup portal: 32 to 64 letters and digits.",
+          "screenshot_preview_only": "Only show the preview, and leave synchronization to the MQTT Sync blueprint."
         }
       },
       "chips": {
-        "title": "Measurement chips",
+        "title": "Header chips",
+        "description": "Up to four small values in the top bar, such as a room temperature or power use.",
         "data": {
           "chip_count": "Number of chips"
         }
       },
       "chip_fields": {
-        "title": "Measurement chips",
-        "data": {
-          "chip_ok_color": "Measurement chip normal color",
-          "chip_warn_color": "Measurement chip warning color",
-          "chip_alert_color": "Measurement chip alert color",
-          "chip_neutral_color": "Measurement chip non-numeric color",
-          "chip1_sensor": "Measurement chip 1 entity",
-          "chip1_alert_above": "Chip 1: alert above",
-          "chip1_warn_above": "Chip 1: warning above",
-          "chip1_warn_below": "Chip 1: warning below",
-          "chip1_alert_below": "Chip 1: alert below",
-          "chip2_sensor": "Measurement chip 2 entity",
-          "chip2_alert_above": "Chip 2: alert above",
-          "chip2_warn_above": "Chip 2: warning above",
-          "chip2_warn_below": "Chip 2: warning below",
-          "chip2_alert_below": "Chip 2: alert below",
-          "chip3_sensor": "Measurement chip 3 entity",
-          "chip3_alert_above": "Chip 3: alert above",
-          "chip3_warn_above": "Chip 3: warning above",
-          "chip3_warn_below": "Chip 3: warning below",
-          "chip3_alert_below": "Chip 3: alert below",
-          "chip4_sensor": "Measurement chip 4 entity",
-          "chip4_alert_above": "Chip 4: alert above",
-          "chip4_warn_above": "Chip 4: warning above",
-          "chip4_warn_below": "Chip 4: warning below",
-          "chip4_alert_below": "Chip 4: alert below"
-        },
-        "data_description": {
-          "chip1_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
-          "chip1_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
-          "chip2_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
-          "chip2_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
-          "chip3_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
-          "chip3_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
-          "chip4_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
-          "chip4_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
-          "chip1_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
-          "chip1_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
-          "chip2_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
-          "chip2_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
-          "chip3_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
-          "chip3_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
-          "chip4_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
-          "chip4_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value."
+        "title": "Header chips",
+        "description": "Each chip shows a sensor's value at a fixed place in the top bar (1 2 above, 3 4 below). Leave a limit empty to turn it off.",
+        "data": {},
+        "sections": {
+          "chip_1": {
+            "name": "Chip 1",
+            "data": {
+              "chip1_sensor": "Sensor",
+              "chip1_icon": "Symbol",
+              "chip1_alert_above": "Alert above",
+              "chip1_warn_above": "Warning above",
+              "chip1_warn_below": "Warning below",
+              "chip1_alert_below": "Alert below"
+            },
+            "data_description": {
+              "chip1_alert_above": "Optional. Alert colour above this value.",
+              "chip1_warn_above": "Optional. Warning colour above this value.",
+              "chip1_warn_below": "Optional. Warning colour below this value.",
+              "chip1_alert_below": "Optional. Alert colour below this value; alert limits win over warning limits.",
+              "chip1_icon": "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+            }
+          },
+          "chip_2": {
+            "name": "Chip 2",
+            "data": {
+              "chip2_sensor": "Sensor",
+              "chip2_icon": "Symbol",
+              "chip2_alert_above": "Alert above",
+              "chip2_warn_above": "Warning above",
+              "chip2_warn_below": "Warning below",
+              "chip2_alert_below": "Alert below"
+            },
+            "data_description": {
+              "chip2_alert_above": "Optional. Alert colour above this value.",
+              "chip2_warn_above": "Optional. Warning colour above this value.",
+              "chip2_warn_below": "Optional. Warning colour below this value.",
+              "chip2_alert_below": "Optional. Alert colour below this value; alert limits win over warning limits.",
+              "chip2_icon": "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+            }
+          },
+          "chip_3": {
+            "name": "Chip 3",
+            "data": {
+              "chip3_sensor": "Sensor",
+              "chip3_icon": "Symbol",
+              "chip3_alert_above": "Alert above",
+              "chip3_warn_above": "Warning above",
+              "chip3_warn_below": "Warning below",
+              "chip3_alert_below": "Alert below"
+            },
+            "data_description": {
+              "chip3_alert_above": "Optional. Alert colour above this value.",
+              "chip3_warn_above": "Optional. Warning colour above this value.",
+              "chip3_warn_below": "Optional. Warning colour below this value.",
+              "chip3_alert_below": "Optional. Alert colour below this value; alert limits win over warning limits.",
+              "chip3_icon": "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+            }
+          },
+          "chip_4": {
+            "name": "Chip 4",
+            "data": {
+              "chip4_sensor": "Sensor",
+              "chip4_icon": "Symbol",
+              "chip4_alert_above": "Alert above",
+              "chip4_warn_above": "Warning above",
+              "chip4_warn_below": "Warning below",
+              "chip4_alert_below": "Alert below"
+            },
+            "data_description": {
+              "chip4_alert_above": "Optional. Alert colour above this value.",
+              "chip4_warn_above": "Optional. Warning colour above this value.",
+              "chip4_warn_below": "Optional. Warning colour below this value.",
+              "chip4_alert_below": "Optional. Alert colour below this value; alert limits win over warning limits.",
+              "chip4_icon": "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+            }
+          },
+          "colours": {
+            "name": "Colours",
+            "description": "Colour names the panel knows: ok (green), warn (amber), alert (red) and neutral (grey).",
+            "data": {
+              "chip_ok_color": "Normal",
+              "chip_warn_color": "Warning",
+              "chip_alert_color": "Alert",
+              "chip_neutral_color": "Not a number"
+            }
+          }
         }
       },
       "footer": {
         "title": "Footer buttons",
+        "description": "A bar of up to five buttons along the bottom of every page.",
         "data": {
           "footer_count": "Number of footer buttons"
+        },
+        "data_description": {
+          "footer_count": "0 hides the bar, and the pages use its space."
         }
       },
       "footer_fields": {
         "title": "Footer buttons",
-        "data": {
-          "footer1_label": "Footer button 1 label",
-          "footer1_state_entity": "Footer button 1 state entity (optional)",
-          "footer2_label": "Footer button 2 label",
-          "footer2_state_entity": "Footer button 2 state entity (optional)",
-          "footer3_label": "Footer button 3 label",
-          "footer3_state_entity": "Footer button 3 state entity (optional)",
-          "footer4_label": "Footer button 4 label",
-          "footer4_state_entity": "Footer button 4 state entity (optional)",
-          "footer5_label": "Footer button 5 label",
-          "footer5_state_entity": "Footer button 5 state entity (optional)"
-        }
-      },
-      "guided": {
-        "title": "WallDisplay Sync",
-        "data": {
-          "panel_topic": "Panel MQTT topic",
-          "panel_name": "Panel display name",
-          "media_entity": "Media player"
+        "description": "Give each button a text, a symbol or both. With a toggle entity the button switches it and shows its state; without one, use the button's Footer Button event in an automation.",
+        "data": {},
+        "sections": {
+          "button_1": {
+            "name": "Button 1 (left)",
+            "data": {
+              "footer1_label": "Text",
+              "footer1_icon": "Symbol",
+              "footer1_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer1_label": "One line; long texts end in …"
+            }
+          },
+          "button_2": {
+            "name": "Button 2",
+            "data": {
+              "footer2_label": "Text",
+              "footer2_icon": "Symbol",
+              "footer2_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer2_label": "One line; long texts end in …"
+            }
+          },
+          "button_3": {
+            "name": "Button 3",
+            "data": {
+              "footer3_label": "Text",
+              "footer3_icon": "Symbol",
+              "footer3_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer3_label": "One line; long texts end in …"
+            }
+          },
+          "button_4": {
+            "name": "Button 4",
+            "data": {
+              "footer4_label": "Text",
+              "footer4_icon": "Symbol",
+              "footer4_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer4_label": "One line; long texts end in …"
+            }
+          },
+          "button_5": {
+            "name": "Button 5",
+            "data": {
+              "footer5_label": "Text",
+              "footer5_icon": "Symbol",
+              "footer5_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer5_label": "One line; long texts end in …"
+            }
+          }
         }
       },
       "pages": {
-        "title": "Pages and navigation",
-        "description": "Choose up to five page slots in order; each built-in page can be selected once. Use none to disable a slot. The default page must be enabled. Titles allow 48 UTF-8 bytes.",
-        "data": {
-          "page1": "Page slot 1",
-          "page2": "Page slot 2",
-          "page3": "Page slot 3",
-          "page4": "Page slot 4",
-          "page5": "Page slot 5",
-          "default_page": "Startup page",
-          "weather_title": "Weather title",
-          "media_title": "Media title",
-          "buttons_title": "Buttons title",
-          "about_title": "About page title",
-          "tab_titles": "Show page titles on the tabs"
-        },
-        "data_description": {
-          "tab_titles": "Off shows icons only. Titles are shortened to about seven characters."
+        "title": "Pages and tabs",
+        "description": "Choose the pages and their order on the tabs at the right edge. Each page can be used once; the About page is always added at the end.",
+        "data": {},
+        "sections": {
+          "order": {
+            "name": "Page order",
+            "data": {
+              "page1": "Tab 1",
+              "page2": "Tab 2",
+              "page3": "Tab 3",
+              "page4": "Tab 4",
+              "page5": "Tab 5",
+              "default_page": "Startup page"
+            },
+            "data_description": {
+              "page1": "The top tab. Choose None to leave a tab unused.",
+              "default_page": "Shown after start-up and when the display dims. It must be one of the pages above."
+            }
+          },
+          "tabs": {
+            "name": "Tab titles",
+            "data": {
+              "tab_titles": "Show titles under the tab icons",
+              "weather_title": "Weather page title",
+              "media_title": "Media page title",
+              "buttons_title": "Buttons page title",
+              "about_title": "About page title"
+            },
+            "data_description": {
+              "tab_titles": "Off shows icons only. About seven characters fit before a title is shortened.",
+              "weather_title": "At most 48 bytes, also used for the tabs."
+            }
+          }
         }
       },
       "grid": {
         "title": "Buttons page",
-        "description": "Six independent controls. Empty labels hide controls. With no state entity, use the Buttons Page event entity in an automation.",
-        "data": {
-          "grid1_label": "Button 1 label",
-          "grid1_state_entity": "Button 1 toggle entity (optional)",
-          "grid2_label": "Button 2 label",
-          "grid2_state_entity": "Button 2 toggle entity (optional)",
-          "grid3_label": "Button 3 label",
-          "grid3_state_entity": "Button 3 toggle entity (optional)",
-          "grid4_label": "Button 4 label",
-          "grid4_state_entity": "Button 4 toggle entity (optional)",
-          "grid5_label": "Button 5 label",
-          "grid5_state_entity": "Button 5 toggle entity (optional)",
-          "grid6_label": "Button 6 label",
-          "grid6_state_entity": "Button 6 toggle entity (optional)"
+        "description": "Six buttons in two columns. Give each a text, a symbol or both; a button with neither is hidden and keeps its place. With a toggle entity the button switches it and lights up while it is on; without one, use the Buttons Page event entity in an automation, for example to start a scene.",
+        "data": {},
+        "sections": {
+          "button_1": {
+            "name": "Button 1 (top left)",
+            "data": {
+              "grid1_label": "Text",
+              "grid1_icon": "Symbol",
+              "grid1_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid1_label": "At most 96 bytes; long texts end in …",
+              "grid1_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_2": {
+            "name": "Button 2 (top right)",
+            "data": {
+              "grid2_label": "Text",
+              "grid2_icon": "Symbol",
+              "grid2_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid2_label": "At most 96 bytes; long texts end in …",
+              "grid2_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_3": {
+            "name": "Button 3 (middle left)",
+            "data": {
+              "grid3_label": "Text",
+              "grid3_icon": "Symbol",
+              "grid3_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid3_label": "At most 96 bytes; long texts end in …",
+              "grid3_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_4": {
+            "name": "Button 4 (middle right)",
+            "data": {
+              "grid4_label": "Text",
+              "grid4_icon": "Symbol",
+              "grid4_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid4_label": "At most 96 bytes; long texts end in …",
+              "grid4_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_5": {
+            "name": "Button 5 (bottom left)",
+            "data": {
+              "grid5_label": "Text",
+              "grid5_icon": "Symbol",
+              "grid5_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid5_label": "At most 96 bytes; long texts end in …",
+              "grid5_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_6": {
+            "name": "Button 6 (bottom right)",
+            "data": {
+              "grid6_label": "Text",
+              "grid6_icon": "Symbol",
+              "grid6_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid6_label": "At most 96 bytes; long texts end in …",
+              "grid6_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          }
         }
       },
       "yaml": {
-        "title": "Copy / paste YAML configuration",
-        "description": "Copy this complete mapping as YAML or paste a replacement. Forms edit the same values. Save with Finish setup. Panel MQTT topic cannot change for an existing entry.",
+        "title": "YAML configuration",
+        "description": "The complete configuration as YAML, to copy or to replace by pasting. The forms change the same values. Select Save changes afterwards; the panel MQTT topic of an existing entry cannot change.",
         "data": {
-          "configuration": "Complete configuration"
+          "configuration": "Configuration"
         }
       }
     },
@@ -190,195 +418,425 @@
       "invalid_panel_hostname": "Use 1-32 lowercase ASCII letters, numbers, or hyphens; do not start or end with a hyphen.",
       "invalid_display_name": "Use 1-64 printable UTF-8 bytes and include at least one letter or number.",
       "invalid_update_api_url": "Enter an HTTPS URL no longer than 512 characters, or leave it empty to disable update checks.",
-      "invalid_config": "Check configuration keys, entity IDs, page order, startup page, label lengths, and panel topic. Existing entries must keep their topic.",
-      "invalid_screenshot_token": "Use 32-64 ASCII letters and digits, or leave blank to disable previews."
+      "invalid_config": "This configuration is not valid. Check the keys, entity IDs, page order, startup page, text lengths, symbol names and panel topic; an existing entry must keep its topic.",
+      "invalid_screenshot_token": "Use 32-64 ASCII letters and digits, or leave blank to disable previews.",
+      "invalid_grid_label": "Button texts allow at most 96 bytes."
     }
   },
   "options": {
     "step": {
       "configure": {
         "title": "Configure WallDisplay Sync",
+        "description": "Pick what to change. Your changes are kept while you move between the parts; nothing is applied until you select Save changes.",
         "menu_options": {
           "basic": "Panel and media player",
-          "display": "Display and weather",
-          "chips": "Measurement chips",
+          "pages": "Pages and tabs",
+          "weather": "Weather",
+          "display": "Clock and screen",
+          "chips": "Header chips",
           "footer": "Footer buttons",
-          "finish": "Save changes",
-          "pages": "Pages and navigation",
           "grid": "Buttons page",
+          "screenshots": "Screenshots",
           "updates": "Firmware updates",
-          "yaml": "Copy / paste YAML configuration"
+          "yaml": "YAML configuration",
+          "finish": "Save changes"
+        }
+      },
+      "guided": {
+        "title": "Panel and media player",
+        "description": "Which panel to synchronize. You can change everything else in the next menu.",
+        "data": {
+          "panel_topic": "Panel MQTT topic",
+          "panel_name": "Panel name",
+          "media_entity": "Media player",
+          "media_power_switch": "Media power switch"
+        },
+        "data_description": {
+          "panel_topic": "The panel's base topic, as set in its setup portal, for example wd/living-room. It cannot change for an existing entry.",
+          "panel_name": "Shown on the About page. The panel derives its network hostname from it.",
+          "media_entity": "Optional. The player for the media page, its favourites and its music library.",
+          "media_power_switch": "Optional. A switch that powers the player or its amplifier; the media page shows a power button for it."
         }
       },
       "basic": {
         "title": "Panel and media player",
+        "description": "Which panel this entry synchronizes, and the media player its media page controls.",
         "data": {
           "panel_topic": "Panel MQTT topic",
-          "panel_name": "Panel display name",
+          "panel_name": "Panel name",
           "media_entity": "Media player",
-          "media_power_switch": "Media power switch (optional)"
+          "media_power_switch": "Media power switch"
+        },
+        "data_description": {
+          "panel_topic": "The panel's base topic, as set in its setup portal, for example wd/living-room. It cannot change for an existing entry.",
+          "panel_name": "Shown on the About page. The panel derives its network hostname from it.",
+          "media_entity": "Optional. The player for the media page, its favourites and its music library.",
+          "media_power_switch": "Optional. A switch that powers the player or its amplifier; the media page shows a power button for it."
         }
       },
       "updates": {
         "title": "Firmware updates",
-        "description": "Use an HTTPS Forgejo-compatible releases API. Leave the default to follow the WallDisplay project releases, or leave it empty to disable update checks.",
+        "description": "Where Home Assistant looks for new panel firmware.",
         "data": {
-          "update_api_url": "Firmware release API URL"
+          "update_api_url": "Release API URL"
+        },
+        "data_description": {
+          "update_api_url": "An HTTPS Forgejo-compatible releases API. Keep the default to follow the WallDisplay releases; leave it empty to turn update checks off."
         }
       },
       "display": {
-        "title": "Display and weather",
+        "title": "Clock and screen",
         "data": {
-          "weather_entity": "Weather entity (optional)",
-          "temperature_entity": "Temperature sensor (optional)",
-          "humidity_entity": "Humidity sensor (optional)",
-          "pressure_entity": "Pressure sensor (optional)",
-          "wind_speed_entity": "Wind speed sensor (optional)",
-          "rainfall_entity": "Rainfall sensor (optional)",
-          "irradiance_entity": "Solar irradiance sensor (optional)",
           "time_format": "Clock format",
-          "dim_after": "Dim display after (seconds)",
-          "screen_off_after": "Turn screen off after dimming (seconds)",
-          "dim_brightness": "Dim brightness (percent)",
-          "screenshots_enabled": "Enable authenticated screenshots (requires configured token)",
-          "screenshot_token": "Screenshot preview token (same token configured on the panel)",
-          "screenshot_preview_only": "Preview only: keep synchronization in the MQTT Sync blueprint"
+          "dim_after": "Dim after",
+          "screen_off_after": "Screen off after dimming",
+          "dim_brightness": "Dimmed brightness"
+        },
+        "data_description": {
+          "dim_after": "Seconds without a touch before the display dims; 0 never dims.",
+          "screen_off_after": "Seconds after dimming before the screen turns off; 0 keeps it dimmed.",
+          "dim_brightness": "Brightness while dimmed. A tap on a dark screen only wakes it."
+        }
+      },
+      "weather": {
+        "title": "Weather",
+        "description": "The weather page shows the current conditions, a 24-hour graph with the next 12 hours, and a three-day forecast.",
+        "data": {
+          "weather_entity": "Weather entity"
+        },
+        "data_description": {
+          "weather_entity": "Optional. Conditions and forecast; an hourly forecast adds the next 12 hours, rain and pressure to the graph."
+        },
+        "sections": {
+          "sensors": {
+            "name": "Your own sensors (optional)",
+            "description": "Measured values replace the weather entity's, and their Recorder history draws the graph.",
+            "data": {
+              "temperature_entity": "Outdoor temperature",
+              "humidity_entity": "Humidity",
+              "pressure_entity": "Air pressure",
+              "wind_speed_entity": "Wind speed",
+              "rainfall_entity": "Rain",
+              "irradiance_entity": "Solar irradiance"
+            },
+            "data_description": {
+              "rainfall_entity": "A rain counter or a rain rate; the graph shows its hourly amounts."
+            }
+          }
+        }
+      },
+      "screenshots": {
+        "title": "Screenshots",
+        "description": "Let Home Assistant capture the panel's screen, for example for a dashboard preview.",
+        "data": {
+          "screenshots_enabled": "Enable screenshots",
+          "screenshot_token": "Screenshot token",
+          "screenshot_preview_only": "Preview only"
+        },
+        "data_description": {
+          "screenshot_token": "The same token as in the panel's setup portal: 32 to 64 letters and digits.",
+          "screenshot_preview_only": "Only show the preview, and leave synchronization to the MQTT Sync blueprint."
         }
       },
       "chips": {
-        "title": "Measurement chips",
+        "title": "Header chips",
+        "description": "Up to four small values in the top bar, such as a room temperature or power use.",
         "data": {
           "chip_count": "Number of chips"
         }
       },
       "chip_fields": {
-        "title": "Measurement chips",
-        "data": {
-          "chip_ok_color": "Measurement chip normal color",
-          "chip_warn_color": "Measurement chip warning color",
-          "chip_alert_color": "Measurement chip alert color",
-          "chip_neutral_color": "Measurement chip non-numeric color",
-          "chip1_sensor": "Measurement chip 1 entity",
-          "chip1_alert_above": "Chip 1: alert above",
-          "chip1_warn_above": "Chip 1: warning above",
-          "chip1_warn_below": "Chip 1: warning below",
-          "chip1_alert_below": "Chip 1: alert below",
-          "chip2_sensor": "Measurement chip 2 entity",
-          "chip2_alert_above": "Chip 2: alert above",
-          "chip2_warn_above": "Chip 2: warning above",
-          "chip2_warn_below": "Chip 2: warning below",
-          "chip2_alert_below": "Chip 2: alert below",
-          "chip3_sensor": "Measurement chip 3 entity",
-          "chip3_alert_above": "Chip 3: alert above",
-          "chip3_warn_above": "Chip 3: warning above",
-          "chip3_warn_below": "Chip 3: warning below",
-          "chip3_alert_below": "Chip 3: alert below",
-          "chip4_sensor": "Measurement chip 4 entity",
-          "chip4_alert_above": "Chip 4: alert above",
-          "chip4_warn_above": "Chip 4: warning above",
-          "chip4_warn_below": "Chip 4: warning below",
-          "chip4_alert_below": "Chip 4: alert below"
-        },
-        "data_description": {
-          "chip1_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
-          "chip1_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
-          "chip2_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
-          "chip2_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
-          "chip3_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
-          "chip3_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
-          "chip4_warn_below": "Leave empty to disable. The chip turns to the warning colour below this value; alert limits take precedence.",
-          "chip4_warn_above": "Leave empty to disable. The chip turns to the warning colour above this value; alert limits take precedence.",
-          "chip1_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
-          "chip1_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
-          "chip2_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
-          "chip2_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
-          "chip3_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
-          "chip3_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value.",
-          "chip4_alert_above": "Leave empty to disable. The chip turns to the alert colour above this value.",
-          "chip4_alert_below": "Leave empty to disable. The chip turns to the alert colour below this value."
+        "title": "Header chips",
+        "description": "Each chip shows a sensor's value at a fixed place in the top bar (1 2 above, 3 4 below). Leave a limit empty to turn it off.",
+        "data": {},
+        "sections": {
+          "chip_1": {
+            "name": "Chip 1",
+            "data": {
+              "chip1_sensor": "Sensor",
+              "chip1_icon": "Symbol",
+              "chip1_alert_above": "Alert above",
+              "chip1_warn_above": "Warning above",
+              "chip1_warn_below": "Warning below",
+              "chip1_alert_below": "Alert below"
+            },
+            "data_description": {
+              "chip1_alert_above": "Optional. Alert colour above this value.",
+              "chip1_warn_above": "Optional. Warning colour above this value.",
+              "chip1_warn_below": "Optional. Warning colour below this value.",
+              "chip1_alert_below": "Optional. Alert colour below this value; alert limits win over warning limits.",
+              "chip1_icon": "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+            }
+          },
+          "chip_2": {
+            "name": "Chip 2",
+            "data": {
+              "chip2_sensor": "Sensor",
+              "chip2_icon": "Symbol",
+              "chip2_alert_above": "Alert above",
+              "chip2_warn_above": "Warning above",
+              "chip2_warn_below": "Warning below",
+              "chip2_alert_below": "Alert below"
+            },
+            "data_description": {
+              "chip2_alert_above": "Optional. Alert colour above this value.",
+              "chip2_warn_above": "Optional. Warning colour above this value.",
+              "chip2_warn_below": "Optional. Warning colour below this value.",
+              "chip2_alert_below": "Optional. Alert colour below this value; alert limits win over warning limits.",
+              "chip2_icon": "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+            }
+          },
+          "chip_3": {
+            "name": "Chip 3",
+            "data": {
+              "chip3_sensor": "Sensor",
+              "chip3_icon": "Symbol",
+              "chip3_alert_above": "Alert above",
+              "chip3_warn_above": "Warning above",
+              "chip3_warn_below": "Warning below",
+              "chip3_alert_below": "Alert below"
+            },
+            "data_description": {
+              "chip3_alert_above": "Optional. Alert colour above this value.",
+              "chip3_warn_above": "Optional. Warning colour above this value.",
+              "chip3_warn_below": "Optional. Warning colour below this value.",
+              "chip3_alert_below": "Optional. Alert colour below this value; alert limits win over warning limits.",
+              "chip3_icon": "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+            }
+          },
+          "chip_4": {
+            "name": "Chip 4",
+            "data": {
+              "chip4_sensor": "Sensor",
+              "chip4_icon": "Symbol",
+              "chip4_alert_above": "Alert above",
+              "chip4_warn_above": "Warning above",
+              "chip4_warn_below": "Warning below",
+              "chip4_alert_below": "Alert below"
+            },
+            "data_description": {
+              "chip4_alert_above": "Optional. Alert colour above this value.",
+              "chip4_warn_above": "Optional. Warning colour above this value.",
+              "chip4_warn_below": "Optional. Warning colour below this value.",
+              "chip4_alert_below": "Optional. Alert colour below this value; alert limits win over warning limits.",
+              "chip4_icon": "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+            }
+          },
+          "colours": {
+            "name": "Colours",
+            "description": "Colour names the panel knows: ok (green), warn (amber), alert (red) and neutral (grey).",
+            "data": {
+              "chip_ok_color": "Normal",
+              "chip_warn_color": "Warning",
+              "chip_alert_color": "Alert",
+              "chip_neutral_color": "Not a number"
+            }
+          }
         }
       },
       "footer": {
         "title": "Footer buttons",
+        "description": "A bar of up to five buttons along the bottom of every page.",
         "data": {
           "footer_count": "Number of footer buttons"
+        },
+        "data_description": {
+          "footer_count": "0 hides the bar, and the pages use its space."
         }
       },
       "footer_fields": {
         "title": "Footer buttons",
-        "data": {
-          "footer1_label": "Footer button 1 label",
-          "footer1_state_entity": "Footer button 1 state entity (optional)",
-          "footer2_label": "Footer button 2 label",
-          "footer2_state_entity": "Footer button 2 state entity (optional)",
-          "footer3_label": "Footer button 3 label",
-          "footer3_state_entity": "Footer button 3 state entity (optional)",
-          "footer4_label": "Footer button 4 label",
-          "footer4_state_entity": "Footer button 4 state entity (optional)",
-          "footer5_label": "Footer button 5 label",
-          "footer5_state_entity": "Footer button 5 state entity (optional)"
-        }
-      },
-      "guided": {
-        "title": "Panel and media player",
-        "data": {
-          "panel_topic": "Panel MQTT topic",
-          "panel_name": "Panel display name",
-          "media_entity": "Media player",
-          "media_power_switch": "Media power switch (optional)"
+        "description": "Give each button a text, a symbol or both. With a toggle entity the button switches it and shows its state; without one, use the button's Footer Button event in an automation.",
+        "data": {},
+        "sections": {
+          "button_1": {
+            "name": "Button 1 (left)",
+            "data": {
+              "footer1_label": "Text",
+              "footer1_icon": "Symbol",
+              "footer1_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer1_label": "One line; long texts end in …"
+            }
+          },
+          "button_2": {
+            "name": "Button 2",
+            "data": {
+              "footer2_label": "Text",
+              "footer2_icon": "Symbol",
+              "footer2_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer2_label": "One line; long texts end in …"
+            }
+          },
+          "button_3": {
+            "name": "Button 3",
+            "data": {
+              "footer3_label": "Text",
+              "footer3_icon": "Symbol",
+              "footer3_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer3_label": "One line; long texts end in …"
+            }
+          },
+          "button_4": {
+            "name": "Button 4",
+            "data": {
+              "footer4_label": "Text",
+              "footer4_icon": "Symbol",
+              "footer4_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer4_label": "One line; long texts end in …"
+            }
+          },
+          "button_5": {
+            "name": "Button 5",
+            "data": {
+              "footer5_label": "Text",
+              "footer5_icon": "Symbol",
+              "footer5_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "footer5_label": "One line; long texts end in …"
+            }
+          }
         }
       },
       "pages": {
-        "title": "Pages and navigation",
-        "description": "Choose up to five page slots in order; each built-in page can be selected once. Use none to disable a slot. The default page must be enabled. Titles allow 48 UTF-8 bytes.",
-        "data": {
-          "page1": "Page slot 1",
-          "page2": "Page slot 2",
-          "page3": "Page slot 3",
-          "page4": "Page slot 4",
-          "page5": "Page slot 5",
-          "default_page": "Startup page",
-          "weather_title": "Weather title",
-          "media_title": "Media title",
-          "buttons_title": "Buttons title",
-          "about_title": "About page title",
-          "tab_titles": "Show page titles on the tabs"
-        },
-        "data_description": {
-          "tab_titles": "Off shows icons only. Titles are shortened to about seven characters."
+        "title": "Pages and tabs",
+        "description": "Choose the pages and their order on the tabs at the right edge. Each page can be used once; the About page is always added at the end.",
+        "data": {},
+        "sections": {
+          "order": {
+            "name": "Page order",
+            "data": {
+              "page1": "Tab 1",
+              "page2": "Tab 2",
+              "page3": "Tab 3",
+              "page4": "Tab 4",
+              "page5": "Tab 5",
+              "default_page": "Startup page"
+            },
+            "data_description": {
+              "page1": "The top tab. Choose None to leave a tab unused.",
+              "default_page": "Shown after start-up and when the display dims. It must be one of the pages above."
+            }
+          },
+          "tabs": {
+            "name": "Tab titles",
+            "data": {
+              "tab_titles": "Show titles under the tab icons",
+              "weather_title": "Weather page title",
+              "media_title": "Media page title",
+              "buttons_title": "Buttons page title",
+              "about_title": "About page title"
+            },
+            "data_description": {
+              "tab_titles": "Off shows icons only. About seven characters fit before a title is shortened.",
+              "weather_title": "At most 48 bytes, also used for the tabs."
+            }
+          }
         }
       },
       "grid": {
         "title": "Buttons page",
-        "description": "Six independent controls. Empty labels hide controls. With no state entity, use the Buttons Page event entity in an automation.",
-        "data": {
-          "grid1_label": "Button 1 label",
-          "grid1_state_entity": "Button 1 toggle entity (optional)",
-          "grid2_label": "Button 2 label",
-          "grid2_state_entity": "Button 2 toggle entity (optional)",
-          "grid3_label": "Button 3 label",
-          "grid3_state_entity": "Button 3 toggle entity (optional)",
-          "grid4_label": "Button 4 label",
-          "grid4_state_entity": "Button 4 toggle entity (optional)",
-          "grid5_label": "Button 5 label",
-          "grid5_state_entity": "Button 5 toggle entity (optional)",
-          "grid6_label": "Button 6 label",
-          "grid6_state_entity": "Button 6 toggle entity (optional)"
+        "description": "Six buttons in two columns. Give each a text, a symbol or both; a button with neither is hidden and keeps its place. With a toggle entity the button switches it and lights up while it is on; without one, use the Buttons Page event entity in an automation, for example to start a scene.",
+        "data": {},
+        "sections": {
+          "button_1": {
+            "name": "Button 1 (top left)",
+            "data": {
+              "grid1_label": "Text",
+              "grid1_icon": "Symbol",
+              "grid1_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid1_label": "At most 96 bytes; long texts end in …",
+              "grid1_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_2": {
+            "name": "Button 2 (top right)",
+            "data": {
+              "grid2_label": "Text",
+              "grid2_icon": "Symbol",
+              "grid2_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid2_label": "At most 96 bytes; long texts end in …",
+              "grid2_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_3": {
+            "name": "Button 3 (middle left)",
+            "data": {
+              "grid3_label": "Text",
+              "grid3_icon": "Symbol",
+              "grid3_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid3_label": "At most 96 bytes; long texts end in …",
+              "grid3_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_4": {
+            "name": "Button 4 (middle right)",
+            "data": {
+              "grid4_label": "Text",
+              "grid4_icon": "Symbol",
+              "grid4_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid4_label": "At most 96 bytes; long texts end in …",
+              "grid4_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_5": {
+            "name": "Button 5 (bottom left)",
+            "data": {
+              "grid5_label": "Text",
+              "grid5_icon": "Symbol",
+              "grid5_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid5_label": "At most 96 bytes; long texts end in …",
+              "grid5_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          },
+          "button_6": {
+            "name": "Button 6 (bottom right)",
+            "data": {
+              "grid6_label": "Text",
+              "grid6_icon": "Symbol",
+              "grid6_state_entity": "Toggle entity"
+            },
+            "data_description": {
+              "grid6_label": "At most 96 bytes; long texts end in …",
+              "grid6_state_entity": "Optional. A light, switch, input boolean or fan."
+            }
+          }
         }
       },
       "yaml": {
-        "title": "Copy / paste YAML configuration",
-        "description": "Copy this complete mapping as YAML or paste a replacement. Forms edit the same values. Save with Finish setup. Panel MQTT topic cannot change for an existing entry.",
+        "title": "YAML configuration",
+        "description": "The complete configuration as YAML, to copy or to replace by pasting. The forms change the same values. Select Save changes afterwards; the panel MQTT topic of an existing entry cannot change.",
         "data": {
-          "configuration": "Complete configuration"
+          "configuration": "Configuration"
         }
       }
     },
     "error": {
       "invalid_pages": "Select unique pages and an enabled startup page; titles allow 48 UTF-8 bytes.",
       "invalid_panel_hostname": "Use 1-32 lowercase ASCII letters, numbers, or hyphens; do not start or end with a hyphen.",
-      "invalid_config": "Check configuration keys, entity IDs, page order, startup page, label lengths, and panel topic. Existing entries must keep their topic.",
-      "invalid_screenshot_token": "Use 32-64 ASCII letters and digits, or leave blank to disable previews."
+      "invalid_display_name": "Use 1-64 printable UTF-8 bytes and include at least one letter or number.",
+      "invalid_update_api_url": "Enter an HTTPS URL no longer than 512 characters, or leave it empty to disable update checks.",
+      "invalid_config": "This configuration is not valid. Check the keys, entity IDs, page order, startup page, text lengths, symbol names and panel topic; an existing entry must keep its topic.",
+      "invalid_screenshot_token": "Use 32-64 ASCII letters and digits, or leave blank to disable previews.",
+      "invalid_grid_label": "Button texts allow at most 96 bytes."
     }
   },
   "issues": {

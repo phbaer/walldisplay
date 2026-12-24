@@ -50,6 +50,13 @@ typedef struct {
 esp_err_t display_board_init(display_board_handle_t *handle);
 esp_err_t display_board_set_backlight(uint8_t percent);
 /**
+ * Return the complete RGB565_SWAPPED frame shown on the panel, or NULL if it
+ * is unavailable. LVGL swaps its buffers after each refresh, so its active
+ * buffer is the next one to draw into and holds the previous frame. Hold the
+ * LVGL port lock while calling this and reading the pixels.
+ */
+const uint8_t *display_board_front_frame(lv_display_t *display);
+/**
  * Reduce RGB pixel-clock bandwidth while an OTA image is being written so the
  * static update screen remains visible. The backlight is disabled only as a
  * fallback if the panel cannot change its pixel clock.

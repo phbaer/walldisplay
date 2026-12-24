@@ -190,14 +190,9 @@ static esp_err_t capture_frame(const char *name, const char **stage) {
     }
 
     *stage = "framebuffer";
-    lv_draw_buf_t *active = s_display != NULL ? lv_display_get_buf_active(s_display) : NULL;
-    if (active != NULL && active->data != NULL && active->header.w == BOARD_LCD_WIDTH &&
-        active->header.h == BOARD_LCD_HEIGHT && active->header.stride >= BOARD_LCD_WIDTH * SCREENSHOT_BYTES_PER_PIXEL) {
-        for (size_t y = 0; y < BOARD_LCD_HEIGHT; ++y) {
-            memcpy(frame + y * BOARD_LCD_WIDTH * SCREENSHOT_BYTES_PER_PIXEL,
-                   active->data + y * active->header.stride,
-                   BOARD_LCD_WIDTH * SCREENSHOT_BYTES_PER_PIXEL);
-        }
+    const uint8_t *front = display_board_front_frame(s_display);
+    if (front != NULL) {
+        memcpy(frame, front, frame_bytes);
         result = ESP_OK;
     }
     lvgl_port_unlock();

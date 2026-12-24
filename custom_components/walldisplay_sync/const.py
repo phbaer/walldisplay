@@ -30,8 +30,10 @@ FOOTER_BUTTON_COUNT = 5
 CHIP_COUNT = 4
 def footer_label_key(slot: int) -> str: return f"footer{slot}_label"
 def footer_state_key(slot: int) -> str: return f"footer{slot}_state_entity"
+def footer_icon_key(slot: int) -> str: return f"footer{slot}_icon"
 
 def chip_sensor_key(slot: int) -> str: return f"chip{slot}_sensor"
+def chip_icon_key(slot: int) -> str: return f"chip{slot}_icon"
 def chip_warn_key(slot: int) -> str: return f"chip{slot}_warn_above"
 def chip_alert_key(slot: int) -> str: return f"chip{slot}_alert_above"
 def chip_warn_below_key(slot: int) -> str: return f"chip{slot}_warn_below"

@@ -33,55 +33,54 @@ from .const import (
     FOOTER_BUTTON_COUNT,
     chip_sensor_key,
     CHIP_THRESHOLD_KEYS,
+    footer_icon_key,
     footer_label_key,
     footer_state_key,
 )
 
 from .configuration import (
-    _basic_schema, _display_schema, _count_schema, _chip_schema,
-    _footer_schema, _configured_count, _clear_unselected, _pages_schema, _grid_schema,
+    _basic_schema, _display_schema, _display_form_schema, _count_schema, _chip_schema, _chip_form_schema,
+    _footer_schema, _footer_form_schema, _footer_configured, _configured_count, _clear_unselected,
+    _pages_schema, _pages_form_schema, _grid_schema, _grid_form_schema, _flatten,
+    _weather_schema, _weather_form_schema, _screenshots_schema,
     _updates_form_schema, _update_api_url, _screenshot_token, _complete_config, _merge_form, migrate_configuration,
     _panel_hostname, _hostname_from_display_name,
 )
 
+# Menu order follows the panel from top to bottom, then the maintenance steps.
+MENU_OPTIONS = ["basic", "pages", "weather", "display", "chips", "footer", "grid",
+                "screenshots", "updates", "yaml", "finish"]
+
+
 class WallDisplayFlowSteps:
     async def async_step_configure(self, user_input=None):
-        return self.async_show_menu(
-            step_id="configure",
-            menu_options={
-                "basic": "Panel and media player",
-                "updates": "Firmware updates",
-                "display": "Display and weather",
-                "chips": "Measurement chips",
-                "footer": "Footer buttons",
-                "pages": "Pages and navigation",
-                "grid": "Buttons page",
-                "yaml": "Copy / paste YAML configuration",
-                "finish": "Finish setup",
-            },
-        )
+        return self.async_show_menu(step_id="configure", menu_options=MENU_OPTIONS)
 
     async def async_step_pages(self, user_input=None):
         errors = {}
         if user_input is not None:
+            user_input = _flatten(user_input)
             try:
-                layout_payload(user_input)
+                layout_payload({**self._data, **user_input})
             except ValueError:
                 errors["base"] = "invalid_pages"
             else:
                 self._data.update(user_input)
                 return await self.async_step_configure()
-        return self.async_show_form(step_id="pages", data_schema=_pages_schema(user_input or self._data), errors=errors)
+        return self.async_show_form(step_id="pages", data_schema=_pages_form_schema({**self._data, **(user_input or {})}),
+                                    errors=errors)
 
     async def async_step_grid(self, user_input=None):
         errors = {}
         if user_input is not None:
+            user_input = _flatten(user_input)
             if any(len(user_input.get(f"grid{i}_label", "").encode("utf-8")) > 96 for i in range(1, GRID_COUNT + 1)):
-                errors["base"] = "invalid_config"
+                errors["base"] = "invalid_grid_label"
             else:
                 _merge_form(self._data, user_input, _grid_schema(self._data))
                 return await self.async_step_configure()
-        return self.async_show_form(step_id="grid", data_schema=_grid_schema(user_input or self._data), errors=errors)
+        return self.async_show_form(step_id="grid", data_schema=_grid_form_schema({**self._data, **(user_input or {})}),
+                                    errors=errors)
 
     async def async_step_yaml(self, user_input=None):
         errors = {}
@@ -137,15 +136,28 @@ class WallDisplayFlowSteps:
                 return await self.async_step_configure()
         return self.async_show_form(step_id="updates", data_schema=_updates_form_schema(self._data), errors=errors)
 
+    async def async_step_weather(self, user_input=None):
+        if user_input is not None:
+            _merge_form(self._data, user_input, _weather_schema(self._data))
+            return await self.async_step_configure()
+        return self.async_show_form(step_id="weather", data_schema=_weather_form_schema(self._data))
+
     async def async_step_display(self, user_input=None):
+        if user_input is not None:
+            _merge_form(self._data, user_input, _display_schema(self._data))
+            return await self.async_step_configure()
+        return self.async_show_form(step_id="display", data_schema=_display_form_schema(self._data))
+
+    async def async_step_screenshots(self, user_input=None):
         if user_input is not None:
             try:
                 _screenshot_token(user_input.get("screenshot_token", ""))
             except vol.Invalid:
-                return self.async_show_form(step_id="display", data_schema=_display_schema(user_input), errors={"screenshot_token": "invalid_screenshot_token"})
-            _merge_form(self._data, user_input, _display_schema(self._data))
+                return self.async_show_form(step_id="screenshots", data_schema=_screenshots_schema(user_input),
+                                            errors={"screenshot_token": "invalid_screenshot_token"})
+            _merge_form(self._data, user_input, _screenshots_schema(self._data))
             return await self.async_step_configure()
-        return self.async_show_form(step_id="display", data_schema=_display_schema(self._data))
+        return self.async_show_form(step_id="screenshots", data_schema=_screenshots_schema(self._data))
 
     async def async_step_chips(self, user_input=None):
         if user_input is not None:
@@ -159,21 +171,21 @@ class WallDisplayFlowSteps:
             _merge_form(self._data, user_input, _chip_schema(self._data, self._chip_count))
             _clear_unselected(self._data, CHIP_COUNT, self._chip_count, (chip_sensor_key, *CHIP_THRESHOLD_KEYS))
             return await self.async_step_configure()
-        return self.async_show_form(step_id="chip_fields", data_schema=_chip_schema(self._data, self._chip_count))
+        return self.async_show_form(step_id="chip_fields", data_schema=_chip_form_schema(self._data, self._chip_count))
 
     async def async_step_footer(self, user_input=None):
         if user_input is not None:
             self._footer_count = int(user_input["footer_count"])
             return await self.async_step_footer_fields()
-        count = _configured_count(self._data, FOOTER_BUTTON_COUNT, footer_label_key)
+        count = max((slot for slot in range(1, FOOTER_BUTTON_COUNT + 1) if _footer_configured(self._data, slot)), default=0)
         return self.async_show_form(step_id="footer", data_schema=_count_schema("footer_count", FOOTER_BUTTON_COUNT, count))
 
     async def async_step_footer_fields(self, user_input=None):
         if user_input is not None:
             _merge_form(self._data, user_input, _footer_schema(self._data, self._footer_count))
-            _clear_unselected(self._data, FOOTER_BUTTON_COUNT, self._footer_count, (footer_label_key, footer_state_key))
+            _clear_unselected(self._data, FOOTER_BUTTON_COUNT, self._footer_count, (footer_label_key, footer_icon_key, footer_state_key))
             return await self.async_step_configure()
-        return self.async_show_form(step_id="footer_fields", data_schema=_footer_schema(self._data, self._footer_count))
+        return self.async_show_form(step_id="footer_fields", data_schema=_footer_form_schema(self._data, self._footer_count))
 
 
 class WallDisplayConfigFlow(WallDisplayFlowSteps, config_entries.ConfigFlow, domain=DOMAIN):

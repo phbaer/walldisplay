@@ -136,6 +136,18 @@ static esp_err_t clear_framebuffers(void) {
     return ESP_OK;
 }
 
+const uint8_t *display_board_front_frame(lv_display_t *display) {
+    void *framebuffer0 = NULL;
+    void *framebuffer1 = NULL;
+    const lv_draw_buf_t *back = display != NULL ? lv_display_get_buf_active(display) : NULL;
+    if (back == NULL || s_panel_handle == NULL ||
+        esp_lcd_rgb_panel_get_frame_buffer(s_panel_handle, 2, &framebuffer0, &framebuffer1) != ESP_OK) {
+        return NULL;
+    }
+    if (back->data == framebuffer0) return framebuffer1;
+    return back->data == framebuffer1 ? framebuffer0 : NULL;
+}
+
 static esp_err_t init_lvgl_port(void) {
     if (s_lvgl_port_initialized) {
         return ESP_OK;

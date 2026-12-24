@@ -9,6 +9,8 @@ repeating it. Documents are grouped by purpose:
 - [MQTT contract and Home Assistant entities](reference/mqtt-contract.md):
   release and contract versions, topics, payloads, discovery entities,
   screenshots.
+- [Button and chip symbols](reference/button-symbols.md): the symbols buttons-page
+  and footer buttons and header chips can show, and the chip symbols per sensor type.
 - Configuration examples: [panel_config.example.yaml](../config/panel_config.example.yaml),
   [panel_blueprint.yaml](../config/examples/panel_blueprint.yaml),
   [panel_integration.yaml](../config/examples/panel_integration.yaml),

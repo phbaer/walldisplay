@@ -305,9 +305,11 @@ static void ui_set_wifi_state(const char *text) { assert(ready); (void)text; }
 static void ui_set_connection_status(const char *text) { (void)text; }
 static void ui_set_mqtt_state(const char *text) { (void)text; }
 static void on_mqtt_connected(void) {}
+static void on_mqtt_disconnected(void) {}
 static void on_mqtt_message(void) {}
-static esp_err_t mqtt_app_start(void (*connected_cb)(void), void (*message_cb)(void), void *context) {
-    assert(ready && connected_cb == on_mqtt_connected && message_cb == on_mqtt_message && context == NULL);
+static esp_err_t mqtt_app_start(void (*connected_cb)(void), void (*disconnected_cb)(void),
+                                void (*message_cb)(void), void *context) {
+    assert(ready && connected_cb == on_mqtt_connected && disconnected_cb == on_mqtt_disconnected && message_cb == on_mqtt_message && context == NULL);
     ++mqtt_starts; return mqtt_result;
 }
 static const char *esp_err_to_name(int error) { (void)error; return "error"; }

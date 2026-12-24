@@ -15,6 +15,7 @@
 static const char *TAG = "mqtt_app";
 static esp_mqtt_client_handle_t s_client;
 static mqtt_connected_cb_t s_connected_cb;
+static mqtt_disconnected_cb_t s_disconnected_cb;
 static mqtt_message_cb_t s_message_cb;
 static void *s_connected_ctx;
 
@@ -66,6 +67,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         case MQTT_EVENT_DISCONNECTED:
             s_rx.active = false;
             ESP_LOGW(TAG, "MQTT disconnected");
+            if (s_disconnected_cb != NULL) s_disconnected_cb(s_connected_ctx);
             break;
         case MQTT_EVENT_DATA: {
             if (event->topic_len < 0 || event->data_len < 0 || event->current_data_offset < 0 || event->total_data_len < 0) {
@@ -83,7 +85,8 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
     }
 }
 
-esp_err_t mqtt_app_start(mqtt_connected_cb_t on_connected, mqtt_message_cb_t on_message, void *user_ctx) {
+esp_err_t mqtt_app_start(mqtt_connected_cb_t on_connected, mqtt_disconnected_cb_t on_disconnected,
+                         mqtt_message_cb_t on_message, void *user_ctx) {
     const app_config_t *config = app_config_get();
     const bool tls = strncmp(config->mqtt_uri, "mqtts://", 8) == 0;
     ESP_RETURN_ON_FALSE(tls || (!config->mqtt_require_tls && strncmp(config->mqtt_uri, "mqtt://", 7) == 0),
@@ -100,6 +103,7 @@ esp_err_t mqtt_app_start(mqtt_connected_cb_t on_connected, mqtt_message_cb_t on_
     };
 
     s_connected_cb = on_connected;
+    s_disconnected_cb = on_disconnected;
     s_message_cb = on_message;
     s_connected_ctx = user_ctx;
     s_client = esp_mqtt_client_init(&mqtt_cfg);

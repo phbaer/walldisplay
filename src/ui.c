@@ -25,6 +25,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "walldisplay/wifi_manager.h"
+#include "walldisplay/ui_symbols.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -35,8 +36,20 @@
 #define UI_MEDIA_PAD 12
 #define UI_MEDIA_ROW 48
 #define UI_MEDIA_GAP 8
-#define UI_CHIP_HEIGHT 28
-#define UI_CHIP_LABEL_MAX 68
+/* Top bar: the clock block, the link column and the chip grid share one
+ * inset, so the clock sits as far from the left edge as from the top. Chips
+ * keep fixed slots in a 2x2 grid (1 2 / 3 4); an empty slot leaves a gap
+ * instead of moving the others. */
+#define UI_BAR_INSET 8
+#define UI_LINK_COLUMN_WIDTH 22
+#define UI_LINK_ICON_INSET 4   /* The link icons draw about 14 px wide, centred in the column. */
+#define UI_CHIP_HEIGHT 24
+#define UI_CHIP_WIDTH 146
+#define UI_CHIP_GAP_X 6
+#define UI_CHIP_GAP_Y 4
+#define UI_CHIP_PAD 7
+#define UI_CHIP_GRID_RIGHT (UI_SCREEN_SIZE - UI_BAR_INSET - (UI_LINK_COLUMN_WIDTH - 2 * UI_LINK_ICON_INSET) - 12)
+#define UI_CHIP_GRID_LEFT (UI_CHIP_GRID_RIGHT - 2 * UI_CHIP_WIDTH - UI_CHIP_GAP_X)
 
 typedef enum { UI_LINK_OK, UI_LINK_CONNECTING, UI_LINK_FAILED } ui_link_state_t;
 enum { UI_LINK_WIFI, UI_LINK_MQTT, UI_LINK_HA, UI_LINK_COUNT };
@@ -74,7 +87,8 @@ static lv_obj_t *s_date_label;
 static lv_obj_t *s_link_label;
 static lv_obj_t *s_background;
 static bool s_media_playing;
-static lv_obj_t *s_link_icons[UI_LINK_COUNT];
+static lv_obj_t *s_wifi_icon;
+static lv_obj_t *s_home_icon;  /* MQTT and Home Assistant together. */
 static ui_link_state_t s_link_states[UI_LINK_COUNT];
 static int s_wifi_level = -1;  /* Lit signal arcs 0..3 while connected; -1 when unknown. */
 static lv_timer_t *s_wifi_level_timer;
@@ -90,9 +104,13 @@ static lv_obj_t *s_update_detail_label;
 static lv_obj_t *s_update_progress_bar;
 static lv_obj_t *s_measurement_chips[UI_MAX_MEASUREMENT_CHIPS];
 static lv_obj_t *s_measurement_chip_labels[UI_MAX_MEASUREMENT_CHIPS];
+static lv_obj_t *s_measurement_chip_icons[UI_MAX_MEASUREMENT_CHIPS];
 static lv_obj_t *s_dynamic_buttons[UI_MAX_DYNAMIC_BUTTONS];
 static lv_obj_t *s_dynamic_button_labels[UI_MAX_DYNAMIC_BUTTONS];
 static lv_obj_t *s_dynamic_button_indicators[UI_MAX_DYNAMIC_BUTTONS];
+static lv_obj_t *s_dynamic_button_symbols[UI_MAX_DYNAMIC_BUTTONS];
+static bool s_dynamic_button_has_label[UI_MAX_DYNAMIC_BUTTONS];
+static bool s_dynamic_button_has_symbol[UI_MAX_DYNAMIC_BUTTONS];
 static int s_dynamic_button_slots[UI_MAX_DYNAMIC_BUTTONS];
 
 static void show_page_locked(panel_page_id_t id);
@@ -151,26 +169,45 @@ const char *ui_current_page_name(void) {
 
 /* ---- Top bar ------------------------------------------------------------- */
 
-static lv_obj_t *create_measurement_chip(lv_obj_t *parent, lv_obj_t **out_label) {
+/* A chip is a quiet field: a muted symbol and the value, tinted in the state
+ * colour; a neutral reading keeps the plain field. */
+static lv_obj_t *create_measurement_chip(lv_obj_t *parent, size_t index) {
     lv_obj_t *chip = lv_obj_create(parent);
     lv_obj_remove_style_all(chip);
-    lv_obj_set_size(chip, LV_SIZE_CONTENT, UI_CHIP_HEIGHT);
-    lv_obj_set_style_min_width(chip, 52, 0);
-    lv_obj_set_style_pad_hor(chip, 8, 0);
+    lv_obj_set_size(chip, UI_CHIP_WIDTH, UI_CHIP_HEIGHT);
+    lv_obj_set_style_pad_hor(chip, UI_CHIP_PAD, 0);
+    lv_obj_set_style_bg_color(chip, lv_color_hex(UI_COLOR_CONTROL), 0);
     lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(chip, 1, 0);
-    lv_obj_set_style_radius(chip, UI_CHIP_HEIGHT / 2, 0);
+    lv_obj_set_style_border_color(chip, lv_color_hex(UI_COLOR_BORDER), 0);
+    lv_obj_set_style_radius(chip, 6, 0);
     lv_obj_remove_flag(chip, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_layout(chip, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(chip, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(chip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(chip, 6, 0);
+    const int column = (int) (index % 2), row = (int) (index / 2);
+    lv_obj_set_pos(chip, UI_CHIP_GRID_LEFT + column * (UI_CHIP_WIDTH + UI_CHIP_GAP_X),
+                   (UI_TOP_BAR_HEIGHT - 2 * UI_CHIP_HEIGHT - UI_CHIP_GAP_Y) / 2 + row * (UI_CHIP_HEIGHT + UI_CHIP_GAP_Y));
+
+    lv_obj_t *icon = lv_label_create(chip);
+    lv_label_set_text(icon, "");
+    lv_obj_set_style_text_font(icon, font_chip_symbols_14(), 0);
+    lv_obj_set_style_text_color(icon, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
+    lv_obj_set_width(icon, 18);  /* Glyphs differ in width; a fixed slot lines the values up. */
+    lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *label = lv_label_create(chip);
     lv_label_set_text(label, "--");
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-    lv_obj_set_style_max_width(label, UI_CHIP_LABEL_MAX, 0);
+    lv_obj_set_flex_grow(label, 1);  /* Takes the rest of the field; long values end in "...". */
     lv_obj_set_style_text_font(label, font_ui_14(), 0);
     lv_obj_set_height(label, lv_font_get_line_height(font_ui_14()));  /* One line; overflow ends in "...". */
-    lv_obj_set_style_text_color(label, lv_color_hex(0xD7DEE8), 0);
-    lv_obj_center(label);
-    *out_label = label;
+    lv_obj_set_style_text_color(label, lv_color_hex(UI_COLOR_TEXT), 0);
+
+    s_measurement_chip_icons[index] = icon;
+    s_measurement_chip_labels[index] = label;
     return chip;
 }
 
@@ -215,14 +252,32 @@ static lv_color_t measurement_chip_color_from_text(const char *color_text) {
     return lv_color_hex(0x171B21);
 }
 
+/* Named states use the bright link colours, mixed into the dark surface for
+ * the tint; custom #RRGGBB colours are used as given. */
+static lv_color_t measurement_chip_tint(const char *color_text) {
+    if (string_equals_ci(color_text, "ok") || string_equals_ci(color_text, "green")) return lv_color_hex(0x4FBF6A);
+    if (string_equals_ci(color_text, "warn") || string_equals_ci(color_text, "warning") ||
+        string_equals_ci(color_text, "amber") || string_equals_ci(color_text, "yellow")) return lv_color_hex(0xE8B860);
+    if (string_equals_ci(color_text, "alert") || string_equals_ci(color_text, "alarm") ||
+        string_equals_ci(color_text, "red") || string_equals_ci(color_text, "error")) return lv_color_hex(0xF07A85);
+    if (string_equals_ci(color_text, "blue")) return lv_color_hex(UI_COLOR_ACCENT);
+    return measurement_chip_color_from_text(color_text);
+}
+
 static esp_err_t set_measurement_chip_color_locked(size_t index, const char *color_text) {
     if (index >= UI_MAX_MEASUREMENT_CHIPS || color_text == NULL) return ESP_ERR_INVALID_ARG;
     lv_obj_t *chip = s_measurement_chips[index];
     if (chip == NULL) return ESP_ERR_INVALID_STATE;
-    const lv_color_t color = measurement_chip_color_from_text(color_text);
-    lv_obj_set_style_bg_color(chip, color, 0);
-    lv_obj_set_style_border_color(chip, string_equals_ci(color_text, "neutral") || color_text[0] == '\0'
-                                            ? lv_color_hex(0x2A3038) : color, 0);
+    if (string_equals_ci(color_text, "neutral") || color_text[0] == '\0') {
+        lv_obj_set_style_bg_color(chip, lv_color_hex(UI_COLOR_CONTROL), 0);
+        lv_obj_set_style_border_color(chip, lv_color_hex(UI_COLOR_BORDER), 0);
+        return ESP_OK;
+    }
+    /* A faint fill and a stronger border of the state colour keep the white
+     * value readable while the whole field shows the state. */
+    const lv_color_t tint = measurement_chip_tint(color_text), surface = lv_color_hex(UI_COLOR_SURFACE);
+    lv_obj_set_style_bg_color(chip, lv_color_mix(tint, surface, LV_OPA_20), 0);
+    lv_obj_set_style_border_color(chip, lv_color_mix(tint, surface, LV_OPA_40), 0);
     return ESP_OK;
 }
 
@@ -240,9 +295,17 @@ static uint32_t link_color(ui_link_state_t state) {
 }
 
 static void render_link_status_locked(void) {
-    static const char *const names[UI_LINK_COUNT] = {"Wi-Fi", "MQTT", "HA"};
-    for (int link = 0; link < UI_LINK_COUNT; ++link)
-        lv_obj_set_style_text_color(s_link_icons[link], lv_color_hex(link_color(s_link_states[link])), 0);
+    /* Short enough for the space left of the chips (at most about 125 px in
+     * the 14 px font, symbol included), so a message stays on one line. */
+    static const char *const connecting[UI_LINK_COUNT] = {"Joining Wi-Fi", "Linking MQTT", "Waiting for HA"};
+    static const char *const offline[UI_LINK_COUNT] = {"Wi-Fi offline", "MQTT offline", "HA offline"};
+    lv_obj_set_style_text_color(s_wifi_icon, lv_color_hex(link_color(s_link_states[UI_LINK_WIFI])), 0);
+    lv_obj_invalidate(s_wifi_icon);
+    /* Home Assistant is reached through MQTT, so the home symbol shows the
+     * broker's state until it is up, then Home Assistant's. */
+    const ui_link_state_t home = s_link_states[UI_LINK_MQTT] != UI_LINK_OK ? s_link_states[UI_LINK_MQTT]
+                                                                          : s_link_states[UI_LINK_HA];
+    lv_obj_set_style_text_color(s_home_icon, lv_color_hex(link_color(home)), 0);
     /* Links depend on each other in this order, so the first unhealthy one
      * explains the rest: HA is necessarily unreachable while MQTT is down. */
     int worst = -1;
@@ -254,8 +317,8 @@ static void render_link_status_locked(void) {
         return;
     }
     const bool failed = s_link_states[worst] == UI_LINK_FAILED;
-    lv_label_set_text_fmt(s_link_label, "%s %s %s", failed ? LV_SYMBOL_WARNING : LV_SYMBOL_REFRESH, names[worst],
-                          failed ? "offline" : "connecting...");
+    lv_label_set_text_fmt(s_link_label, "%s %s", failed ? LV_SYMBOL_WARNING : LV_SYMBOL_REFRESH,
+                          failed ? offline[worst] : connecting[worst]);
     lv_obj_set_style_text_color(s_link_label, lv_color_hex(link_color(s_link_states[worst])), 0);
     lv_obj_remove_flag(s_link_label, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_date_label, LV_OBJ_FLAG_HIDDEN);
@@ -307,12 +370,22 @@ static void refresh_wifi_level_locked(void) {
         level = wifi_level_from_rssi(ap_info.rssi);
     if (level != s_wifi_level) {
         s_wifi_level = level;
-        lv_obj_invalidate(s_link_icons[UI_LINK_WIFI]);
+        lv_obj_invalidate(s_wifi_icon);
     }
 }
 
+/* Also notices a lost or restored access point while running, because the
+ * application reports Wi-Fi only once, at startup. */
 static void wifi_level_timer_cb(lv_timer_t *timer) {
     (void) timer;
+    static bool lost;
+    wifi_ap_record_t ap_info = {0};
+    const bool associated = esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK;
+    if (s_link_states[UI_LINK_WIFI] == UI_LINK_OK ? !associated : lost && associated) {
+        lost = !associated;
+        s_link_states[UI_LINK_WIFI] = associated ? UI_LINK_OK : UI_LINK_CONNECTING;
+        render_link_status_locked();
+    }
     refresh_wifi_level_locked();
 }
 
@@ -322,7 +395,7 @@ static esp_err_t set_link_state(int link, const char *state_text) {
     s_link_states[link] = link_state_from_text(state_text);
     render_link_status_locked();
     if (link == UI_LINK_WIFI) {
-        lv_obj_invalidate(s_link_icons[UI_LINK_WIFI]);
+        lv_obj_invalidate(s_wifi_icon);
         refresh_wifi_level_locked();
     }
     lvgl_port_unlock();
@@ -345,56 +418,45 @@ static void create_top_bar(lv_obj_t *screen) {
     lv_label_set_text(s_clock_label, "--:--");
     lv_obj_set_style_text_font(s_clock_label, font_time(), 0);
     lv_obj_set_style_text_color(s_clock_label, lv_color_hex(UI_COLOR_TEXT), 0);
-    lv_obj_align(s_clock_label, LV_ALIGN_TOP_LEFT, 16, 2);
+    lv_obj_align(s_clock_label, LV_ALIGN_TOP_LEFT, UI_BAR_INSET, 3);
 
     s_date_label = lv_label_create(bar);
     lv_label_set_text(s_date_label, "");
     lv_obj_set_style_text_font(s_date_label, font_ui_16(), 0);
     lv_obj_set_style_text_color(s_date_label, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
-    lv_obj_align(s_date_label, LV_ALIGN_TOP_LEFT, 16, 36);
+    lv_obj_align(s_date_label, LV_ALIGN_TOP_LEFT, UI_BAR_INSET, 37);
 
     s_link_label = lv_label_create(bar);
     lv_obj_set_style_text_font(s_link_label, font_symbols_14(), 0);
-    lv_obj_align(s_link_label, LV_ALIGN_TOP_LEFT, 16, 40);
-    /* Wi-Fi, MQTT and HA are always visible on the right of the date line;
-     * the message beside the date names the problem in words. */
+    lv_label_set_long_mode(s_link_label, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(s_link_label, UI_CHIP_GRID_LEFT - 2 * UI_BAR_INSET, lv_font_get_line_height(font_symbols_14()));
+    lv_obj_align(s_link_label, LV_ALIGN_TOP_LEFT, UI_BAR_INSET, 41);
+    /* Wi-Fi, MQTT and HA stand in a column at the right edge; the message in
+     * place of the date names a problem in words. */
     lv_obj_t *link_row = lv_obj_create(bar);
     lv_obj_remove_style_all(link_row);
-    lv_obj_set_size(link_row, LV_SIZE_CONTENT, 20);
+    lv_obj_set_size(link_row, UI_LINK_COLUMN_WIDTH, UI_TOP_BAR_HEIGHT - 2 * UI_LINK_ICON_INSET);
     lv_obj_set_layout(link_row, LV_LAYOUT_FLEX);
-    lv_obj_set_flex_flow(link_row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(link_row, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(link_row, 14, 0);
-    lv_obj_align(link_row, LV_ALIGN_TOP_RIGHT, -16, 38);
+    lv_obj_set_flex_flow(link_row, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(link_row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    /* Glyph boxes carry about 4 px of space, so this puts the visible icons
+     * at the same 8 px inset as the clock. */
+    lv_obj_align(link_row, LV_ALIGN_TOP_RIGHT, -(UI_BAR_INSET - UI_LINK_ICON_INSET), UI_LINK_ICON_INSET);
     lv_obj_clear_flag(link_row, LV_OBJ_FLAG_SCROLLABLE);
-    static const char *const link_symbols[UI_LINK_COUNT] = {NULL, LV_SYMBOL_UPLOAD, LV_SYMBOL_HOME};
-    for (int link = 0; link < UI_LINK_COUNT; ++link) {
-        s_link_states[link] = UI_LINK_CONNECTING;
-        if (link == UI_LINK_WIFI) {
-            /* Drawn rather than a glyph, so the arcs can show the signal level. */
-            s_link_icons[link] = lv_obj_create(link_row);
-            lv_obj_remove_style_all(s_link_icons[link]);
-            lv_obj_set_size(s_link_icons[link], 22, 16);
-            lv_obj_remove_flag(s_link_icons[link], LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(s_link_icons[link], wifi_icon_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
-            continue;
-        }
-        s_link_icons[link] = lv_label_create(link_row);
-        lv_label_set_text(s_link_icons[link], link_symbols[link]);
-        lv_obj_set_style_text_font(s_link_icons[link], font_symbols_14(), 0);
-    }
+    for (int link = 0; link < UI_LINK_COUNT; ++link) s_link_states[link] = UI_LINK_CONNECTING;
+    /* Wi-Fi is drawn rather than a glyph, so the arcs can show the signal. */
+    s_wifi_icon = lv_obj_create(link_row);
+    lv_obj_remove_style_all(s_wifi_icon);
+    lv_obj_set_size(s_wifi_icon, 22, 16);
+    lv_obj_remove_flag(s_wifi_icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_wifi_icon, wifi_icon_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    s_home_icon = lv_label_create(link_row);
+    lv_label_set_text(s_home_icon, LV_SYMBOL_HOME);
+    lv_obj_set_style_text_font(s_home_icon, font_symbols_14(), 0);
     render_link_status_locked();
 
-    lv_obj_t *chip_row = lv_obj_create(bar);
-    lv_obj_remove_style_all(chip_row);
-    lv_obj_set_size(chip_row, LV_SIZE_CONTENT, UI_CHIP_HEIGHT);
-    lv_obj_set_layout(chip_row, LV_LAYOUT_FLEX);
-    lv_obj_set_flex_flow(chip_row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(chip_row, 6, 0);
-    lv_obj_align(chip_row, LV_ALIGN_TOP_RIGHT, -12, 6);  /* Clock line; links sit below. */
-    lv_obj_clear_flag(chip_row, LV_OBJ_FLAG_SCROLLABLE);
     for (size_t i = 0; i < UI_MAX_MEASUREMENT_CHIPS; ++i) {
-        s_measurement_chips[i] = create_measurement_chip(chip_row, &s_measurement_chip_labels[i]);
+        s_measurement_chips[i] = create_measurement_chip(bar, i);
         set_measurement_chip_color_locked(i, "neutral");
         lv_obj_add_flag(s_measurement_chips[i], LV_OBJ_FLAG_HIDDEN);
     }
@@ -823,6 +885,14 @@ static void update_content_layout_locked(void) {
         }
     }
     if (last_visible != NULL) lv_obj_set_style_border_width(last_visible, 0, 0);
+    /* Segments share the bar equally; keep each text within 90% of its
+     * segment, less the symbol beside it, so long labels end in "…". */
+    const int32_t segment = visible_buttons > 0 ? UI_SCREEN_SIZE / (int32_t) visible_buttons : UI_SCREEN_SIZE;
+    for (size_t i = 0; i < UI_MAX_DYNAMIC_BUTTONS; ++i) {
+        if (s_dynamic_button_labels[i] == NULL) continue;
+        const int32_t symbol = s_dynamic_button_has_symbol[i] ? 24 + 8 : 0;
+        lv_obj_set_style_max_width(s_dynamic_button_labels[i], segment * 9 / 10 - symbol, 0);
+    }
 
     const bool footer_hidden = visible_buttons == 0;
     const bool nav_hidden = s_layout.count <= 1;
@@ -871,7 +941,6 @@ static void apply_layout_locked(void) {
         }
     }
     update_content_layout_locked();
-    buttons_widget_set_title(s_buttons_widget, s_layout.titles[PANEL_PAGE_BUTTONS]);
     show_page_locked(s_layout.default_page);
 }
 
@@ -969,15 +1038,32 @@ static void create_footer(lv_obj_t *screen) {
         lv_obj_set_style_bg_opa(button, LV_OPA_50, LV_STATE_CHECKED);
         lv_obj_add_event_cb(button, dynamic_button_event_cb, LV_EVENT_CLICKED, &s_dynamic_button_slots[i]);
 
-        lv_obj_t *label = lv_label_create(button);
+        /* A symbol beside the text, centred together; either may be absent. */
+        lv_obj_t *content = lv_obj_create(button);
+        lv_obj_remove_style_all(content);
+        lv_obj_set_size(content, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_style_max_width(content, LV_PCT(90), 0);
+        lv_obj_set_layout(content, LV_LAYOUT_FLEX);
+        lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(content, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(content, 8, 0);
+        lv_obj_remove_flag(content, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(content, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_align(content, LV_ALIGN_CENTER, 0, -3);  /* Clear of the indicator below. */
+
+        lv_obj_t *symbol = lv_label_create(content);
+        lv_obj_set_style_text_font(symbol, font_icons_24(), 0);
+        lv_obj_set_style_text_color(symbol, lv_color_hex(0xE5EAF0), 0);
+        lv_obj_add_flag(symbol, LV_OBJ_FLAG_HIDDEN);
+
+        lv_obj_t *label = lv_label_create(content);
         lv_label_set_text(label, "-");
-        lv_obj_set_width(label, LV_PCT(90));
+        lv_obj_set_width(label, LV_SIZE_CONTENT);
         lv_obj_set_height(label, lv_font_get_line_height(font_ui_16()));  /* One line fits the 56 px bar. */
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_font(label, font_ui_16(), 0);
         lv_obj_set_style_text_color(label, lv_color_hex(0xE5EAF0), 0);
-        lv_obj_align(label, LV_ALIGN_CENTER, 0, -3);  /* Clear of the indicator below. */
 
         lv_obj_t *indicator = lv_obj_create(button);
         lv_obj_remove_style_all(indicator);
@@ -992,6 +1078,7 @@ static void create_footer(lv_obj_t *screen) {
         s_dynamic_buttons[i] = button;
         s_dynamic_button_labels[i] = label;
         s_dynamic_button_indicators[i] = indicator;
+        s_dynamic_button_symbols[i] = symbol;
     }
 }
 
@@ -1214,6 +1301,19 @@ esp_err_t ui_set_wifi_state(const char *state_text) { return set_link_state(UI_L
 esp_err_t ui_set_mqtt_state(const char *state_text) { return set_link_state(UI_LINK_MQTT, state_text); }
 esp_err_t ui_set_ha_state(const char *state_text) { return set_link_state(UI_LINK_HA, state_text); }
 
+/* A footer button shows when it has text, a symbol or both. */
+static void refresh_footer_button_locked(size_t index) {
+    const bool has_label = s_dynamic_button_has_label[index];
+    const bool has_symbol = s_dynamic_button_has_symbol[index];
+    if (has_label) lv_obj_clear_flag(s_dynamic_button_labels[index], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_dynamic_button_labels[index], LV_OBJ_FLAG_HIDDEN);
+    if (has_symbol) lv_obj_clear_flag(s_dynamic_button_symbols[index], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_dynamic_button_symbols[index], LV_OBJ_FLAG_HIDDEN);
+    if (has_label || has_symbol) lv_obj_clear_flag(s_dynamic_buttons[index], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_dynamic_buttons[index], LV_OBJ_FLAG_HIDDEN);
+    update_content_layout_locked();
+}
+
 esp_err_t ui_set_button_label(size_t index, const char *label_text) {
     if (index >= UI_MAX_DYNAMIC_BUTTONS || label_text == NULL) return ESP_ERR_INVALID_ARG;
     if (!lvgl_port_lock(0)) return ESP_FAIL;
@@ -1222,13 +1322,27 @@ esp_err_t ui_set_button_label(size_t index, const char *label_text) {
         lvgl_port_unlock();
         return ESP_ERR_INVALID_STATE;
     }
-    if (label_text[0] == '\0') {
-        lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_label_set_text(s_dynamic_button_labels[index], label_text);
-        lv_obj_clear_flag(button, LV_OBJ_FLAG_HIDDEN);
+    s_dynamic_button_has_label[index] = label_text[0] != '\0';
+    lv_label_set_text(s_dynamic_button_labels[index], label_text);
+    refresh_footer_button_locked(index);
+    lvgl_port_unlock();
+    return ESP_OK;
+}
+
+esp_err_t ui_set_button_icon(size_t index, const char *icon_name) {
+    if (index >= UI_MAX_DYNAMIC_BUTTONS || icon_name == NULL || strlen(icon_name) >= UI_SYMBOL_NAME_MAX)
+        return ESP_ERR_INVALID_ARG;
+    /* Unknown names, for example from a newer integration, show no symbol. */
+    char glyph[8];
+    const bool known = ui_symbol_utf8(icon_name, glyph, sizeof(glyph));
+    if (!lvgl_port_lock(0)) return ESP_FAIL;
+    if (s_dynamic_buttons[index] == NULL) {
+        lvgl_port_unlock();
+        return ESP_ERR_INVALID_STATE;
     }
-    update_content_layout_locked();
+    s_dynamic_button_has_symbol[index] = known;
+    lv_label_set_text(s_dynamic_button_symbols[index], glyph);
+    refresh_footer_button_locked(index);
     lvgl_port_unlock();
     return ESP_OK;
 }
@@ -1273,6 +1387,25 @@ esp_err_t ui_set_measurement_chip(size_t index, const char *chip_text) {
         lv_label_set_text(label, chip_text);
         lv_obj_clear_flag(s_measurement_chips[index], LV_OBJ_FLAG_HIDDEN);
     }
+    lvgl_port_unlock();
+    return ESP_OK;
+}
+
+esp_err_t ui_set_measurement_chip_icon(size_t index, const char *icon_name) {
+    if (index >= UI_MAX_MEASUREMENT_CHIPS || icon_name == NULL || strlen(icon_name) >= UI_SYMBOL_NAME_MAX)
+        return ESP_ERR_INVALID_ARG;
+    /* Unknown names, for example from a newer integration, show no symbol. */
+    char glyph[8];
+    const bool known = ui_symbol_utf8(icon_name, glyph, sizeof(glyph));
+    if (!lvgl_port_lock(0)) return ESP_FAIL;
+    lv_obj_t *icon = s_measurement_chip_icons[index];
+    if (icon == NULL) {
+        lvgl_port_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    lv_label_set_text(icon, glyph);
+    if (known) lv_obj_remove_flag(icon, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
     lvgl_port_unlock();
     return ESP_OK;
 }

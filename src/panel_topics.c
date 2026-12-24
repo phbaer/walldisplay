@@ -53,9 +53,11 @@ static const char *const s_state_aliases[] = {
 typedef struct { const char *prefix; const char *tail; size_t count; } indexed_alias_t;
 static const indexed_alias_t s_indexed_state_aliases[] = {
     {"button", "/label", PANEL_FOOTER_BUTTON_COUNT},
+    {"button", "/icon", PANEL_FOOTER_BUTTON_COUNT},
     {"button", "/state", PANEL_FOOTER_BUTTON_COUNT},
     {"chip", "", PANEL_CHIP_COUNT},
     {"chip", "/color", PANEL_CHIP_COUNT},
+    {"chip", "/icon", PANEL_CHIP_COUNT},
 };
 
 void panel_topics_for_each_subscription(panel_topic_visit_t visit, void *context) {

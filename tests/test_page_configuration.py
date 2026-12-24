@@ -124,7 +124,10 @@ class PageConfigurationTests(unittest.TestCase):
         blueprint = yaml.load((ROOT / "config/blueprints/automation/walldisplay/mqtt_sync.yaml").read_text(), Loader=InputLoader)
         from homeassistant.components.blueprint.schemas import BLUEPRINT_SCHEMA
         BLUEPRINT_SCHEMA(blueprint)
-        inputs = blueprint["blueprint"]["input"]
+        # Inputs sit in collapsible sections; their names stay global.
+        inputs = {name: spec for section in blueprint["blueprint"]["input"].values()
+                  for name, spec in (section["input"].items() if "input" in section else [])}
+        self.assertEqual(set(inputs), {name for section in blueprint["blueprint"]["input"].values() for name in section.get("input", {})})
         for name, spec in inputs.items():
             if "selector" in spec:
                 selector.validate_selector(spec["selector"])

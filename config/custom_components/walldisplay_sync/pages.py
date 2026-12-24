@@ -1,4 +1,6 @@
 """Shared page configuration and MQTT payloads, independent of Home Assistant."""
+from .symbols import symbol_name
+
 PAGE_NAMES = ("weather", "media", "buttons", "about")
 MAX_PAGE_SLOTS = 5
 DEFAULT_PAGE_SLOTS = ("weather", "media", "none", "none", "none")
@@ -22,5 +24,14 @@ def layout_payload(config):
     return {"pages": pages, "default_page": default, "titles": titles, "tab_titles": tab_titles}
 
 
+PAGE_LABELS = {"weather": "Weather", "media": "Media", "buttons": "Buttons", "about": "About", "none": "None (slot unused)"}
+
+
+def grid_configured(config, slot):
+    """A buttons-page control shows, and takes presses, with text or a symbol."""
+    return bool(config.get(f"grid{slot}_label") or symbol_name(config.get(f"grid{slot}_icon")))
+
+
 def grid_payload(config, slot, state):
-    return {"label": config.get(f"grid{slot}_label", ""), "state": state}
+    return {"label": config.get(f"grid{slot}_label", ""), "icon": symbol_name(config.get(f"grid{slot}_icon")),
+            "state": state}

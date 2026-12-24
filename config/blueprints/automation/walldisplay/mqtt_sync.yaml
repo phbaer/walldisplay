@@ -13,555 +13,602 @@ blueprint:
   domain: automation
   source_url: https://example.invalid/walldisplay/blueprint
   input:
-    panel_topic:
-      name: Panel MQTT topic prefix
-      description: Base topic of the panel, e.g. panel/guition-4848s040
-      selector:
-        text:
-    panel_name:
-      name: Panel display name
-      description: Human-readable label shown in the panel header. Spaces and capitalization are preserved; the firmware derives a lowercase hostname.
-      default: WallDisplay Living Room
-      selector:
-        text:
-    page1:
-      name: Page slot 1
-      description: Choose each page once; none disables this slot. Slots determine navigation order.
-      default: weather
-      selector: {select: {options: [weather, media, buttons, about, none]}}
-    page2:
-      name: Page slot 2
-      description: Choose each page once; none disables this slot. Slots determine navigation order.
-      default: media
-      selector: {select: {options: [weather, media, buttons, about, none]}}
-    page3:
-      name: Page slot 3
-      description: Choose each page once; none disables this slot. Slots determine navigation order.
-      default: none
-      selector: {select: {options: [weather, media, buttons, about, none]}}
-    page4:
-      name: Page slot 4
-      description: Choose each page once; none disables this slot. Slots determine navigation order.
-      default: none
-      selector: {select: {options: [weather, media, buttons, about, none]}}
-    page5:
-      name: Page slot 5
-      description: Choose each page once; none disables this slot. Slots determine navigation order.
-      default: none
-      selector: {select: {options: [weather, media, buttons, about, none]}}
-    default_page:
-      name: Startup page
-      description: Must be one of the enabled pages. Invalid layouts leave the last working panel layout unchanged.
-      default: weather
-      selector: {select: {options: [weather, media, buttons, about]}}
-    weather_title:
-      name: Weather page title
-      description: At most 48 UTF-8 bytes.
-      default: Weather
-      selector: {text: {}}
-    media_title:
-      name: Media page title
-      description: At most 48 UTF-8 bytes.
-      default: Media
-      selector: {text: {}}
-    buttons_title:
-      name: Buttons page title
-      description: At most 48 UTF-8 bytes.
-      default: Buttons
-      selector: {text: {}}
-    about_title:
-      name: About page title
-      description: At most 48 UTF-8 bytes. Shows the installed firmware and MQTT contract.
-      default: About
-      selector: {text: {}}
-    tab_titles:
-      name: Show page titles on the tabs
-      description: Off shows icons only. Titles are shortened to about seven characters.
-      default: false
-      selector: {boolean: {}}
-    grid1_label:
-      name: Buttons page control 1 label
-      description: Empty hides the control. At most 96 UTF-8 bytes.
-      default: ""
-      selector: {text: {}}
-    grid1_state_entity:
-      name: Buttons page control 1 toggle entity
-      default: ""
-      selector: {entity: {domain: [light, switch, input_boolean, fan]}}
-    grid1_action:
-      name: Buttons page control 1 action
-      description: Runs when no toggle entity is selected.
-      default: []
-      selector: {action: {}}
-    grid2_label:
-      name: Buttons page control 2 label
-      description: Empty hides the control. At most 96 UTF-8 bytes.
-      default: ""
-      selector: {text: {}}
-    grid2_state_entity:
-      name: Buttons page control 2 toggle entity
-      default: ""
-      selector: {entity: {domain: [light, switch, input_boolean, fan]}}
-    grid2_action:
-      name: Buttons page control 2 action
-      description: Runs when no toggle entity is selected.
-      default: []
-      selector: {action: {}}
-    grid3_label:
-      name: Buttons page control 3 label
-      description: Empty hides the control. At most 96 UTF-8 bytes.
-      default: ""
-      selector: {text: {}}
-    grid3_state_entity:
-      name: Buttons page control 3 toggle entity
-      default: ""
-      selector: {entity: {domain: [light, switch, input_boolean, fan]}}
-    grid3_action:
-      name: Buttons page control 3 action
-      description: Runs when no toggle entity is selected.
-      default: []
-      selector: {action: {}}
-    grid4_label:
-      name: Buttons page control 4 label
-      description: Empty hides the control. At most 96 UTF-8 bytes.
-      default: ""
-      selector: {text: {}}
-    grid4_state_entity:
-      name: Buttons page control 4 toggle entity
-      default: ""
-      selector: {entity: {domain: [light, switch, input_boolean, fan]}}
-    grid4_action:
-      name: Buttons page control 4 action
-      description: Runs when no toggle entity is selected.
-      default: []
-      selector: {action: {}}
-    grid5_label:
-      name: Buttons page control 5 label
-      description: Empty hides the control. At most 96 UTF-8 bytes.
-      default: ""
-      selector: {text: {}}
-    grid5_state_entity:
-      name: Buttons page control 5 toggle entity
-      default: ""
-      selector: {entity: {domain: [light, switch, input_boolean, fan]}}
-    grid5_action:
-      name: Buttons page control 5 action
-      description: Runs when no toggle entity is selected.
-      default: []
-      selector: {action: {}}
-    grid6_label:
-      name: Buttons page control 6 label
-      description: Empty hides the control. At most 96 UTF-8 bytes.
-      default: ""
-      selector: {text: {}}
-    grid6_state_entity:
-      name: Buttons page control 6 toggle entity
-      default: ""
-      selector: {entity: {domain: [light, switch, input_boolean, fan]}}
-    grid6_action:
-      name: Buttons page control 6 action
-      description: Runs when no toggle entity is selected.
-      default: []
-      selector: {action: {}}
-    screenshots_enabled:
-      name: Enable authenticated screenshots
-      description: Requires a token configured through the device Screenshot Token entity, setup portal, or panel_config.yaml. For HA image previews, use a passive walldisplay_sync companion with screenshot_preview_only enabled and the same token. Disabled by default.
-      default: false
-      selector: {boolean: {}}
-    time_format:
-      name: Clock format
-      description: Select 24-hour or 12-hour time for the panel header.
-      default: "24h"
-      selector:
-        select:
-          options:
-            - label: 24-hour
-              value: "24h"
-            - label: 12-hour
-              value: "12h"
-    weather_entity:
-      name: Weather entity
-      default: ""
-      selector:
-        entity:
-          domain: weather
-    temperature_entity:
-      name: Temperature sensor (optional)
-      description: Overrides the weather entity temperature attribute.
-      default: ""
-      selector: {entity: {domain: sensor}}
-    humidity_entity:
-      name: Humidity sensor (optional)
-      description: Overrides the weather entity humidity attribute.
-      default: ""
-      selector: {entity: {domain: sensor}}
-    pressure_entity:
-      name: Pressure sensor (optional)
-      description: Overrides the weather entity pressure attribute.
-      default: ""
-      selector: {entity: {domain: sensor}}
-    wind_speed_entity:
-      name: Wind speed sensor (optional)
-      description: Overrides the weather entity wind_speed attribute.
-      default: ""
-      selector: {entity: {domain: sensor}}
-    rainfall_entity:
-      name: Rainfall sensor (optional)
-      description: Overrides the weather entity precipitation attribute.
-      default: ""
-      selector: {entity: {domain: sensor}}
-    irradiance_entity:
-      name: Solar irradiance sensor (optional)
-      description: Overrides the weather entity irradiance attribute.
-      default: ""
-      selector: {entity: {domain: sensor}}
-    media_entity:
-      name: Media player entity
-      default: ""
-      selector:
-        entity:
-          domain: media_player
-    media_power_switch:
-      name: Media power switch (optional)
-      description: Show a media power toggle for this switch. When unset, the media power button is hidden.
-      default: ""
-      selector:
-        entity:
-          domain: switch
-    dim_after:
-      name: Dim display after
-      description: Seconds without touch or wake activity before dimming. Set to 0 to disable dimming and screen-off.
-      default: 300
-      selector:
-        number:
-          min: 0
-          max: 86400
-          step: 1
-          unit_of_measurement: s
-          mode: box
-    screen_off_after:
-      name: Turn screen off after dimming
-      description: Additional seconds at dim brightness before switching the backlight off. Set to 0 to remain dimmed.
-      default: 600
-      selector:
-        number:
-          min: 0
-          max: 86400
-          step: 1
-          unit_of_measurement: s
-          mode: box
-    dim_brightness:
-      name: Dim brightness
-      description: Backlight percentage while dimmed.
-      default: 20
-      selector:
-        number:
-          min: 1
-          max: 100
-          step: 1
-          unit_of_measurement: "%"
-          mode: slider
-    wakeup_triggers:
-      name: Wake-up triggers
-      description: Optional Home Assistant triggers that restore full brightness and reset the inactivity timer. Multiple triggers are supported.
-      default: []
-      selector:
-        trigger:
-    chip1_sensor:
-      name: Header measurement chip 1 sensor
-      description: Optional. Leave empty to hide this chip.
-      default: ""
-      selector:
-        entity:
-          domain: sensor
-    chip1_alert_above:
-      name: Chip 1 alert above
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip1_warn_above:
-      name: Chip 1 warning above
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip1_warn_below:
-      name: Chip 1 warning below
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip1_alert_below:
-      name: Chip 1 alert below
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip2_sensor:
-      name: Header measurement chip 2 sensor
-      description: Optional. Leave empty to hide this chip.
-      default: ""
-      selector:
-        entity:
-          domain: sensor
-    chip2_alert_above:
-      name: Chip 2 alert above
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip2_warn_above:
-      name: Chip 2 warning above
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip2_warn_below:
-      name: Chip 2 warning below
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip2_alert_below:
-      name: Chip 2 alert below
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip3_sensor:
-      name: Header measurement chip 3 sensor
-      description: Optional. Leave empty to hide this chip.
-      default: ""
-      selector:
-        entity:
-          domain: sensor
-    chip3_alert_above:
-      name: Chip 3 alert above
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip3_warn_above:
-      name: Chip 3 warning above
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip3_warn_below:
-      name: Chip 3 warning below
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip3_alert_below:
-      name: Chip 3 alert below
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip4_sensor:
-      name: Header measurement chip 4 sensor
-      description: Optional. Leave empty to hide this chip.
-      default: ""
-      selector:
-        entity:
-          domain: sensor
-    chip4_alert_above:
-      name: Chip 4 alert above
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip4_warn_above:
-      name: Chip 4 warning above
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip4_warn_below:
-      name: Chip 4 warning below
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip4_alert_below:
-      name: Chip 4 alert below
-      description: Optional. Leave empty to disable this limit.
-      default: ""
-      selector:
-        number:
-          min: -1000
-          max: 1000
-          step: 0.1
-          mode: box
-    chip_ok_color:
-      name: Color payload for normal state
-      description: Named value (ok/green/etc.) or hex like #2B8A3E
-      default: ok
-      selector:
-        text:
-    chip_warn_color:
-      name: Color payload for warning state
-      description: Named value (warn/amber/etc.) or hex like #A67E34
-      default: warn
-      selector:
-        text:
-    chip_alert_color:
-      name: Color payload for alert state
-      description: Named value (alert/red/etc.) or hex like #9F2E3A
-      default: alert
-      selector:
-        text:
-    chip_neutral_color:
-      name: Color payload for non-numeric state
-      description: Named value (neutral/blue/etc.) or hex like #171B21
-      default: neutral
-      selector:
-        text:
-    button1_label:
-      name: Button 1 label
-      default: ""
-      selector:
-        text:
-    button1_state_entity:
-      name: Button 1 state entity
-      description: Optional toggleable entity. Its current state is shown on the panel and a panel or device-page press toggles it. Leave empty for an action-only button.
-      default: ""
-      selector:
-        entity:
-    button2_label:
-      name: Button 2 label
-      default: ""
-      selector:
-        text:
-    button2_state_entity:
-      name: Button 2 state entity
-      description: Optional toggleable entity. Its current state is shown on the panel and a panel or device-page press toggles it. Leave empty for an action-only button.
-      default: ""
-      selector:
-        entity:
-    button3_label:
-      name: Button 3 label
-      default: ""
-      selector:
-        text:
-    button3_state_entity:
-      name: Button 3 state entity
-      description: Optional toggleable entity. Its current state is shown on the panel and a panel or device-page press toggles it. Leave empty for an action-only button.
-      default: ""
-      selector:
-        entity:
-    button4_label:
-      name: Button 4 label
-      default: ""
-      selector:
-        text:
-    button4_state_entity:
-      name: Button 4 state entity
-      description: Optional toggleable entity. Its current state is shown on the panel and a panel or device-page press toggles it. Leave empty for an action-only button.
-      default: ""
-      selector:
-        entity:
-    button5_label:
-      name: Button 5 label
-      default: ""
-      selector:
-        text:
-    button5_state_entity:
-      name: Button 5 state entity
-      description: Optional toggleable entity. Its current state is shown on the panel and a panel or device-page press toggles it. Leave empty for an action-only button.
-      default: ""
-      selector:
-        entity:
-    button1_action:
-      name: Button 1 action
-      default: []
-      selector:
-        action: {}
-    button2_action:
-      name: Button 2 action
-      default: []
-      selector:
-        action: {}
-    button3_action:
-      name: Button 3 action
-      default: []
-      selector:
-        action: {}
-    button4_action:
-      name: Button 4 action
-      default: []
-      selector:
-        action: {}
-    button5_action:
-      name: Button 5 action
-      default: []
-      selector:
-        action: {}
-
-# Preserve every panel trigger in order without an intentional debounce delay.
-# In particular, a press must never be discarded while a synchronization runs.
+    panel_section:
+      name: "Panel"
+      icon: mdi:tablet
+      description: "Which panel this automation synchronizes."
+      collapsed: false
+      input:
+        panel_topic:
+          name: "Panel MQTT topic"
+          description: "The panel's base topic, as set in its setup portal, for example wd/living-room."
+          selector: {"text": null}
+        panel_name:
+          name: "Panel name"
+          description: "Shown on the About page. The panel derives its network hostname from it."
+          default: "WallDisplay Living Room"
+          selector: {"text": null}
+    pages_section:
+      name: "Pages and tabs"
+      icon: mdi:tab
+      description: "The pages on the tabs at the right edge, in order. Each page can be used once; the About page is always added at the end."
+      collapsed: true
+      input:
+        page1:
+          name: "Tab 1"
+          description: "The top tab. Choose None to leave a tab unused."
+          default: "weather"
+          selector: {"select": {"options": [{"value": "weather", "label": "Weather"}, {"value": "media", "label": "Media"}, {"value": "buttons", "label": "Buttons"}, {"value": "about", "label": "About"}, {"value": "none", "label": "None (slot unused)"}]}}
+        page2:
+          name: "Tab 2"
+          description: "Choose None to leave this tab unused."
+          default: "media"
+          selector: {"select": {"options": [{"value": "weather", "label": "Weather"}, {"value": "media", "label": "Media"}, {"value": "buttons", "label": "Buttons"}, {"value": "about", "label": "About"}, {"value": "none", "label": "None (slot unused)"}]}}
+        page3:
+          name: "Tab 3"
+          description: "Choose None to leave this tab unused."
+          default: "none"
+          selector: {"select": {"options": [{"value": "weather", "label": "Weather"}, {"value": "media", "label": "Media"}, {"value": "buttons", "label": "Buttons"}, {"value": "about", "label": "About"}, {"value": "none", "label": "None (slot unused)"}]}}
+        page4:
+          name: "Tab 4"
+          description: "Choose None to leave this tab unused."
+          default: "none"
+          selector: {"select": {"options": [{"value": "weather", "label": "Weather"}, {"value": "media", "label": "Media"}, {"value": "buttons", "label": "Buttons"}, {"value": "about", "label": "About"}, {"value": "none", "label": "None (slot unused)"}]}}
+        page5:
+          name: "Tab 5"
+          description: "Choose None to leave this tab unused."
+          default: "none"
+          selector: {"select": {"options": [{"value": "weather", "label": "Weather"}, {"value": "media", "label": "Media"}, {"value": "buttons", "label": "Buttons"}, {"value": "about", "label": "About"}, {"value": "none", "label": "None (slot unused)"}]}}
+        default_page:
+          name: "Startup page"
+          description: "Shown after start-up and when the display dims. It must be one of the tabs above."
+          default: "weather"
+          selector: {"select": {"options": [{"value": "weather", "label": "Weather"}, {"value": "media", "label": "Media"}, {"value": "buttons", "label": "Buttons"}, {"value": "about", "label": "About"}]}}
+        tab_titles:
+          name: "Show titles under the tab icons"
+          description: "Off shows icons only. About seven characters fit before a title is shortened."
+          default: false
+          selector: {"boolean": {}}
+        weather_title:
+          name: "Weather page title"
+          description: "At most 48 bytes, also used for the tab."
+          default: "Weather"
+          selector: {"text": {}}
+        media_title:
+          name: "Media page title"
+          description: "At most 48 bytes, also used for the tab."
+          default: "Media"
+          selector: {"text": {}}
+        buttons_title:
+          name: "Buttons page title"
+          description: "At most 48 bytes, also used for the tab."
+          default: "Buttons"
+          selector: {"text": {}}
+        about_title:
+          name: "About page title"
+          description: "At most 48 bytes, also used for the tab."
+          default: "About"
+          selector: {"text": {}}
+    weather_section:
+      name: "Weather"
+      icon: mdi:weather-partly-cloudy
+      description: "Current conditions, a 24-hour graph with the next 12 hours, and a three-day forecast. Your own sensors replace the weather entity's values, and their Recorder history draws the graph."
+      collapsed: true
+      input:
+        weather_entity:
+          name: "Weather entity"
+          description: "Optional. Conditions and forecast; an hourly forecast adds the next 12 hours, rain and pressure to the graph."
+          default: ""
+          selector: {"entity": {"domain": "weather"}}
+        temperature_entity:
+          name: "Outdoor temperature sensor"
+          description: "Optional."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        humidity_entity:
+          name: "Humidity sensor"
+          description: "Optional."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        pressure_entity:
+          name: "Air pressure sensor"
+          description: "Optional."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        wind_speed_entity:
+          name: "Wind speed sensor"
+          description: "Optional."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        rainfall_entity:
+          name: "Rain sensor"
+          description: "Optional. A rain counter or a rain rate; the graph shows its hourly amounts."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        irradiance_entity:
+          name: "Solar irradiance sensor"
+          description: "Optional."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+    media_section:
+      name: "Media player"
+      icon: mdi:music
+      description: "The player the media page controls, with its favourites and music library."
+      collapsed: true
+      input:
+        media_entity:
+          name: "Media player"
+          description: "Optional."
+          default: ""
+          selector: {"entity": {"domain": "media_player"}}
+        media_power_switch:
+          name: "Media power switch"
+          description: "Optional. A switch that powers the player or its amplifier; the media page shows a power button for it."
+          default: ""
+          selector: {"entity": {"domain": "switch"}}
+    screen_section:
+      name: "Clock and screen"
+      icon: mdi:clock-outline
+      description: "Clock format, dimming and wake-up."
+      collapsed: true
+      input:
+        time_format:
+          name: "Clock format"
+          description: "Select 24-hour or 12-hour time for the panel header."
+          default: "24h"
+          selector: {"select": {"options": [{"value": "24h", "label": "24-hour (13:45)"}, {"value": "12h", "label": "12-hour (1:45 PM)"}]}}
+        dim_after:
+          name: "Dim after"
+          description: "Seconds without a touch before the display dims; 0 never dims."
+          default: 300
+          selector: {"number": {"min": 0, "max": 86400, "step": 1, "unit_of_measurement": "s", "mode": "box"}}
+        screen_off_after:
+          name: "Screen off after dimming"
+          description: "Seconds after dimming before the screen turns off; 0 keeps it dimmed."
+          default: 600
+          selector: {"number": {"min": 0, "max": 86400, "step": 1, "unit_of_measurement": "s", "mode": "box"}}
+        dim_brightness:
+          name: "Dimmed brightness"
+          description: "Brightness while dimmed, in percent. A tap on a dark screen only wakes it."
+          default: 20
+          selector: {"number": {"min": 1, "max": 100, "step": 1, "unit_of_measurement": "%", "mode": "slider"}}
+        wakeup_triggers:
+          name: "Wake-up triggers"
+          description: "Optional. Triggers that wake the display, for example a motion sensor."
+          default: []
+          selector: {"trigger": null}
+    chips_section:
+      name: "Header chips"
+      icon: mdi:chip
+      description: "Up to four small values in the top bar, such as a room temperature or power use."
+      collapsed: true
+      input:
+        chip1_sensor:
+          name: "Chip 1 sensor"
+          description: "Optional. Leave empty to hide this chip."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        chip1_icon:
+          name: "Chip 1 symbol"
+          description: "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+          default: "auto"
+          selector: {"select": {"options": [{"value": "auto", "label": "From sensor type"}, {"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        chip1_alert_above:
+          name: "Chip 1 alert above"
+          description: "Optional. Alert colour above this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip1_warn_above:
+          name: "Chip 1 warning above"
+          description: "Optional. Warning colour above this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip1_warn_below:
+          name: "Chip 1 warning below"
+          description: "Optional. Warning colour below this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip1_alert_below:
+          name: "Chip 1 alert below"
+          description: "Optional. Alert colour below this value; alert limits win over warning limits. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip2_sensor:
+          name: "Chip 2 sensor"
+          description: "Optional. Leave empty to hide this chip."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        chip2_icon:
+          name: "Chip 2 symbol"
+          description: "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+          default: "auto"
+          selector: {"select": {"options": [{"value": "auto", "label": "From sensor type"}, {"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        chip2_alert_above:
+          name: "Chip 2 alert above"
+          description: "Optional. Alert colour above this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip2_warn_above:
+          name: "Chip 2 warning above"
+          description: "Optional. Warning colour above this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip2_warn_below:
+          name: "Chip 2 warning below"
+          description: "Optional. Warning colour below this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip2_alert_below:
+          name: "Chip 2 alert below"
+          description: "Optional. Alert colour below this value; alert limits win over warning limits. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip3_sensor:
+          name: "Chip 3 sensor"
+          description: "Optional. Leave empty to hide this chip."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        chip3_icon:
+          name: "Chip 3 symbol"
+          description: "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+          default: "auto"
+          selector: {"select": {"options": [{"value": "auto", "label": "From sensor type"}, {"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        chip3_alert_above:
+          name: "Chip 3 alert above"
+          description: "Optional. Alert colour above this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip3_warn_above:
+          name: "Chip 3 warning above"
+          description: "Optional. Warning colour above this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip3_warn_below:
+          name: "Chip 3 warning below"
+          description: "Optional. Warning colour below this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip3_alert_below:
+          name: "Chip 3 alert below"
+          description: "Optional. Alert colour below this value; alert limits win over warning limits. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip4_sensor:
+          name: "Chip 4 sensor"
+          description: "Optional. Leave empty to hide this chip."
+          default: ""
+          selector: {"entity": {"domain": "sensor"}}
+        chip4_icon:
+          name: "Chip 4 symbol"
+          description: "\"From sensor type\" picks a symbol from the sensor's device class, such as a thermometer for temperature."
+          default: "auto"
+          selector: {"select": {"options": [{"value": "auto", "label": "From sensor type"}, {"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        chip4_alert_above:
+          name: "Chip 4 alert above"
+          description: "Optional. Alert colour above this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip4_warn_above:
+          name: "Chip 4 warning above"
+          description: "Optional. Warning colour above this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip4_warn_below:
+          name: "Chip 4 warning below"
+          description: "Optional. Warning colour below this value. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip4_alert_below:
+          name: "Chip 4 alert below"
+          description: "Optional. Alert colour below this value; alert limits win over warning limits. Leave empty to turn it off."
+          default: ""
+          selector: {"number": {"min": -1000, "max": 1000, "step": 0.1, "mode": "box"}}
+        chip_ok_color:
+          name: "Chip colour: normal"
+          description: "A colour name the panel knows: ok, warn, alert or neutral."
+          default: "ok"
+          selector: {"text": null}
+        chip_warn_color:
+          name: "Chip colour: warning"
+          description: "A colour name the panel knows: ok, warn, alert or neutral."
+          default: "warn"
+          selector: {"text": null}
+        chip_alert_color:
+          name: "Chip colour: alert"
+          description: "A colour name the panel knows: ok, warn, alert or neutral."
+          default: "alert"
+          selector: {"text": null}
+        chip_neutral_color:
+          name: "Chip colour: non-numeric"
+          description: "A colour name the panel knows: ok, warn, alert or neutral."
+          default: "neutral"
+          selector: {"text": null}
+    footer1_section:
+      name: "Footer button 1"
+      icon: mdi:dock-bottom
+      description: "A button in the bar along the bottom of every page. Give it a text, a symbol or both; a button with neither is hidden."
+      collapsed: true
+      input:
+        button1_label:
+          name: "Text"
+          description: "One line; long texts end in …"
+          default: ""
+          selector: {"text": null}
+        button1_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        button1_state_entity:
+          name: "Toggle entity"
+          description: "Optional. The button switches it and shows its state."
+          default: ""
+          selector: {"entity": null}
+        button1_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected."
+          default: []
+          selector: {"action": {}}
+    footer2_section:
+      name: "Footer button 2"
+      icon: mdi:dock-bottom
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        button2_label:
+          name: "Text"
+          description: "One line; long texts end in …"
+          default: ""
+          selector: {"text": null}
+        button2_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        button2_state_entity:
+          name: "Toggle entity"
+          description: "Optional. The button switches it and shows its state."
+          default: ""
+          selector: {"entity": null}
+        button2_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected."
+          default: []
+          selector: {"action": {}}
+    footer3_section:
+      name: "Footer button 3"
+      icon: mdi:dock-bottom
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        button3_label:
+          name: "Text"
+          description: "One line; long texts end in …"
+          default: ""
+          selector: {"text": null}
+        button3_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        button3_state_entity:
+          name: "Toggle entity"
+          description: "Optional. The button switches it and shows its state."
+          default: ""
+          selector: {"entity": null}
+        button3_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected."
+          default: []
+          selector: {"action": {}}
+    footer4_section:
+      name: "Footer button 4"
+      icon: mdi:dock-bottom
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        button4_label:
+          name: "Text"
+          description: "One line; long texts end in …"
+          default: ""
+          selector: {"text": null}
+        button4_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        button4_state_entity:
+          name: "Toggle entity"
+          description: "Optional. The button switches it and shows its state."
+          default: ""
+          selector: {"entity": null}
+        button4_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected."
+          default: []
+          selector: {"action": {}}
+    footer5_section:
+      name: "Footer button 5"
+      icon: mdi:dock-bottom
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        button5_label:
+          name: "Text"
+          description: "One line; long texts end in …"
+          default: ""
+          selector: {"text": null}
+        button5_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        button5_state_entity:
+          name: "Toggle entity"
+          description: "Optional. The button switches it and shows its state."
+          default: ""
+          selector: {"entity": null}
+        button5_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected."
+          default: []
+          selector: {"action": {}}
+    grid1_section:
+      name: "Buttons page: button 1 (top left)"
+      icon: mdi:gesture-tap-button
+      description: "Give it a text, a symbol or both; a button with neither is hidden and keeps its place."
+      collapsed: true
+      input:
+        grid1_label:
+          name: "Text"
+          description: "At most 96 bytes; long texts end in …"
+          default: ""
+          selector: {"text": {}}
+        grid1_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        grid1_state_entity:
+          name: "Toggle entity"
+          description: "Optional. A light, switch, input boolean or fan; the button switches it and lights up while it is on."
+          default: ""
+          selector: {"entity": {"domain": ["light", "switch", "input_boolean", "fan"]}}
+        grid1_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected, for example to start a scene."
+          default: []
+          selector: {"action": {}}
+    grid2_section:
+      name: "Buttons page: button 2 (top right)"
+      icon: mdi:gesture-tap-button
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        grid2_label:
+          name: "Text"
+          description: "At most 96 bytes; long texts end in …"
+          default: ""
+          selector: {"text": {}}
+        grid2_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        grid2_state_entity:
+          name: "Toggle entity"
+          description: "Optional. A light, switch, input boolean or fan; the button switches it and lights up while it is on."
+          default: ""
+          selector: {"entity": {"domain": ["light", "switch", "input_boolean", "fan"]}}
+        grid2_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected, for example to start a scene."
+          default: []
+          selector: {"action": {}}
+    grid3_section:
+      name: "Buttons page: button 3 (middle left)"
+      icon: mdi:gesture-tap-button
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        grid3_label:
+          name: "Text"
+          description: "At most 96 bytes; long texts end in …"
+          default: ""
+          selector: {"text": {}}
+        grid3_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        grid3_state_entity:
+          name: "Toggle entity"
+          description: "Optional. A light, switch, input boolean or fan; the button switches it and lights up while it is on."
+          default: ""
+          selector: {"entity": {"domain": ["light", "switch", "input_boolean", "fan"]}}
+        grid3_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected, for example to start a scene."
+          default: []
+          selector: {"action": {}}
+    grid4_section:
+      name: "Buttons page: button 4 (middle right)"
+      icon: mdi:gesture-tap-button
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        grid4_label:
+          name: "Text"
+          description: "At most 96 bytes; long texts end in …"
+          default: ""
+          selector: {"text": {}}
+        grid4_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        grid4_state_entity:
+          name: "Toggle entity"
+          description: "Optional. A light, switch, input boolean or fan; the button switches it and lights up while it is on."
+          default: ""
+          selector: {"entity": {"domain": ["light", "switch", "input_boolean", "fan"]}}
+        grid4_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected, for example to start a scene."
+          default: []
+          selector: {"action": {}}
+    grid5_section:
+      name: "Buttons page: button 5 (bottom left)"
+      icon: mdi:gesture-tap-button
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        grid5_label:
+          name: "Text"
+          description: "At most 96 bytes; long texts end in …"
+          default: ""
+          selector: {"text": {}}
+        grid5_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        grid5_state_entity:
+          name: "Toggle entity"
+          description: "Optional. A light, switch, input boolean or fan; the button switches it and lights up while it is on."
+          default: ""
+          selector: {"entity": {"domain": ["light", "switch", "input_boolean", "fan"]}}
+        grid5_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected, for example to start a scene."
+          default: []
+          selector: {"action": {}}
+    grid6_section:
+      name: "Buttons page: button 6 (bottom right)"
+      icon: mdi:gesture-tap-button
+      description: "Give it a text, a symbol or both."
+      collapsed: true
+      input:
+        grid6_label:
+          name: "Text"
+          description: "At most 96 bytes; long texts end in …"
+          default: ""
+          selector: {"text": {}}
+        grid6_icon:
+          name: "Symbol"
+          default: "none"
+          selector: {"select": {"options": [{"value": "none", "label": "No symbol"}, {"value": "light", "label": "Light"}, {"value": "power", "label": "Power"}, {"value": "socket", "label": "Socket"}, {"value": "fan", "label": "Fan"}, {"value": "heating", "label": "Heating"}, {"value": "cooling", "label": "Cooling"}, {"value": "thermometer", "label": "Thermometer"}, {"value": "water", "label": "Water"}, {"value": "shower", "label": "Shower"}, {"value": "bath", "label": "Bath"}, {"value": "up", "label": "Up / open"}, {"value": "down", "label": "Down / close"}, {"value": "stop", "label": "Stop"}, {"value": "lock", "label": "Lock"}, {"value": "unlock", "label": "Unlock"}, {"value": "door", "label": "Door"}, {"value": "garage", "label": "Garage"}, {"value": "home", "label": "Home"}, {"value": "leave", "label": "Leave home"}, {"value": "alarm", "label": "Alarm"}, {"value": "bell", "label": "Doorbell"}, {"value": "camera", "label": "Camera"}, {"value": "tv", "label": "TV"}, {"value": "music", "label": "Music"}, {"value": "speaker", "label": "Speaker"}, {"value": "play", "label": "Play"}, {"value": "pause", "label": "Pause"}, {"value": "movie", "label": "Movie"}, {"value": "game", "label": "Game"}, {"value": "scene", "label": "Scene"}, {"value": "day", "label": "Day"}, {"value": "night", "label": "Night"}, {"value": "bed", "label": "Bed"}, {"value": "sofa", "label": "Sofa"}, {"value": "kitchen", "label": "Kitchen"}, {"value": "coffee", "label": "Coffee"}, {"value": "laundry", "label": "Laundry"}, {"value": "cleaning", "label": "Cleaning"}, {"value": "vacuum", "label": "Robot vacuum"}, {"value": "plant", "label": "Plant"}, {"value": "garden", "label": "Garden"}, {"value": "car", "label": "Car"}, {"value": "charging", "label": "Charging"}, {"value": "energy", "label": "Energy"}, {"value": "wifi", "label": "Wi-Fi"}, {"value": "clock", "label": "Clock"}, {"value": "star", "label": "Star"}, {"value": "heart", "label": "Heart"}, {"value": "baby", "label": "Baby"}, {"value": "pet", "label": "Pet"}, {"value": "gauge", "label": "Gauge / pressure"}, {"value": "battery", "label": "Battery"}, {"value": "rain", "label": "Rain"}, {"value": "air", "label": "Air quality"}, {"value": "weight", "label": "Weight"}], "mode": "dropdown"}}
+        grid6_state_entity:
+          name: "Toggle entity"
+          description: "Optional. A light, switch, input boolean or fan; the button switches it and lights up while it is on."
+          default: ""
+          selector: {"entity": {"domain": ["light", "switch", "input_boolean", "fan"]}}
+        grid6_action:
+          name: "Action"
+          description: "Runs when no toggle entity is selected, for example to start a scene."
+          default: []
+          selector: {"action": {}}
+    screenshots_section:
+      name: "Screenshots"
+      icon: mdi:camera
+      description: "Let Home Assistant capture the panel's screen."
+      collapsed: true
+      input:
+        screenshots_enabled:
+          name: "Enable screenshots"
+          description: "Needs the screenshot token set in the panel's setup portal."
+          default: false
+          selector: {"boolean": {}}
 mode: queued
 max: 20
 max_exceeded: warning
@@ -582,16 +629,22 @@ variables:
   about_title: !input about_title
   tab_titles: !input tab_titles
   grid1_label: !input grid1_label
+  grid1_icon: !input grid1_icon
   grid1_state_entity: !input grid1_state_entity
   grid2_label: !input grid2_label
+  grid2_icon: !input grid2_icon
   grid2_state_entity: !input grid2_state_entity
   grid3_label: !input grid3_label
+  grid3_icon: !input grid3_icon
   grid3_state_entity: !input grid3_state_entity
   grid4_label: !input grid4_label
+  grid4_icon: !input grid4_icon
   grid4_state_entity: !input grid4_state_entity
   grid5_label: !input grid5_label
+  grid5_icon: !input grid5_icon
   grid5_state_entity: !input grid5_state_entity
   grid6_label: !input grid6_label
+  grid6_icon: !input grid6_icon
   grid6_state_entity: !input grid6_state_entity
   blueprint_version: "1.4.0"
   panel_contract_version: "14"
@@ -611,21 +664,25 @@ variables:
   screen_off_after: !input screen_off_after
   dim_brightness: !input dim_brightness
   chip1_sensor: !input chip1_sensor
+  chip1_icon: !input chip1_icon
   chip1_alert_above: !input chip1_alert_above
   chip1_warn_above: !input chip1_warn_above
   chip1_warn_below: !input chip1_warn_below
   chip1_alert_below: !input chip1_alert_below
   chip2_sensor: !input chip2_sensor
+  chip2_icon: !input chip2_icon
   chip2_alert_above: !input chip2_alert_above
   chip2_warn_above: !input chip2_warn_above
   chip2_warn_below: !input chip2_warn_below
   chip2_alert_below: !input chip2_alert_below
   chip3_sensor: !input chip3_sensor
+  chip3_icon: !input chip3_icon
   chip3_alert_above: !input chip3_alert_above
   chip3_warn_above: !input chip3_warn_above
   chip3_warn_below: !input chip3_warn_below
   chip3_alert_below: !input chip3_alert_below
   chip4_sensor: !input chip4_sensor
+  chip4_icon: !input chip4_icon
   chip4_alert_above: !input chip4_alert_above
   chip4_warn_above: !input chip4_warn_above
   chip4_warn_below: !input chip4_warn_below
@@ -634,15 +691,23 @@ variables:
   chip_warn_color: !input chip_warn_color
   chip_alert_color: !input chip_alert_color
   chip_neutral_color: !input chip_neutral_color
+  # Sensor device classes and the chip symbol for "From sensor type"; kept
+  # equal to DEVICE_CLASS_SYMBOLS in the integration by tests/test_button_symbols.py.
+  chip_device_class_symbols: {"temperature": "thermometer", "humidity": "water", "moisture": "water", "water": "water", "volume_flow_rate": "water", "power": "energy", "apparent_power": "energy", "reactive_power": "energy", "power_factor": "energy", "energy": "energy", "energy_storage": "energy", "voltage": "energy", "current": "energy", "frequency": "energy", "battery": "battery", "pressure": "gauge", "atmospheric_pressure": "gauge", "speed": "gauge", "illuminance": "day", "irradiance": "day", "aqi": "air", "carbon_dioxide": "air", "carbon_monoxide": "air", "nitrogen_dioxide": "air", "nitrogen_monoxide": "air", "nitrous_oxide": "air", "ozone": "air", "pm1": "air", "pm10": "air", "pm25": "air", "sulphur_dioxide": "air", "volatile_organic_compounds": "air", "volatile_organic_compounds_parts": "air", "precipitation": "rain", "precipitation_intensity": "rain", "wind_speed": "fan", "gas": "heating", "weight": "weight", "signal_strength": "wifi", "data_rate": "wifi", "duration": "clock", "sound_pressure": "speaker"}
   button1_label: !input button1_label
+  button1_icon: !input button1_icon
   button1_state_entity: !input button1_state_entity
   button2_label: !input button2_label
+  button2_icon: !input button2_icon
   button2_state_entity: !input button2_state_entity
   button3_label: !input button3_label
+  button3_icon: !input button3_icon
   button3_state_entity: !input button3_state_entity
   button4_label: !input button4_label
+  button4_icon: !input button4_icon
   button4_state_entity: !input button4_state_entity
   button5_label: !input button5_label
+  button5_icon: !input button5_icon
   button5_state_entity: !input button5_state_entity
 
 trigger_variables:
@@ -898,14 +963,14 @@ actions:
               topic: "{{ panel_topic }}/set/grid/1"
               qos: 1
               retain: true
-              payload: "{{ {'label': grid1_label, 'state': states(grid1_state_entity) if grid1_state_entity | length > 0 else 'stateless'} | tojson }}"
+              payload: "{{ {'label': grid1_label, 'icon': grid1_icon if grid1_icon not in ['', 'none'] else '', 'state': states(grid1_state_entity) if grid1_state_entity | length > 0 else 'stateless'} | tojson }}"
   - choose:
-      - conditions: "{{ trigger.id == 'grid1_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid1_label | length > 0 and grid1_state_entity | length > 0 and states(grid1_state_entity) not in ['unknown', 'unavailable'] }}"
+      - conditions: "{{ trigger.id == 'grid1_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid1_label | length > 0 or grid1_icon not in ['', 'none']) and grid1_state_entity | length > 0 and states(grid1_state_entity) not in ['unknown', 'unavailable'] }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ grid1_state_entity }}"
-      - conditions: "{{ trigger.id == 'grid1_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid1_label | length > 0 and grid1_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'grid1_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid1_label | length > 0 or grid1_icon not in ['', 'none']) and grid1_state_entity | length == 0 }}"
         sequence: !input grid1_action
   - choose:
       - conditions: "{{ trigger.id in ['startup', 'automation_reload', 'panel_online', 'panel_sync', 'panel_refresh', 'grid2_state'] }}"
@@ -915,14 +980,14 @@ actions:
               topic: "{{ panel_topic }}/set/grid/2"
               qos: 1
               retain: true
-              payload: "{{ {'label': grid2_label, 'state': states(grid2_state_entity) if grid2_state_entity | length > 0 else 'stateless'} | tojson }}"
+              payload: "{{ {'label': grid2_label, 'icon': grid2_icon if grid2_icon not in ['', 'none'] else '', 'state': states(grid2_state_entity) if grid2_state_entity | length > 0 else 'stateless'} | tojson }}"
   - choose:
-      - conditions: "{{ trigger.id == 'grid2_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid2_label | length > 0 and grid2_state_entity | length > 0 and states(grid2_state_entity) not in ['unknown', 'unavailable'] }}"
+      - conditions: "{{ trigger.id == 'grid2_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid2_label | length > 0 or grid2_icon not in ['', 'none']) and grid2_state_entity | length > 0 and states(grid2_state_entity) not in ['unknown', 'unavailable'] }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ grid2_state_entity }}"
-      - conditions: "{{ trigger.id == 'grid2_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid2_label | length > 0 and grid2_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'grid2_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid2_label | length > 0 or grid2_icon not in ['', 'none']) and grid2_state_entity | length == 0 }}"
         sequence: !input grid2_action
   - choose:
       - conditions: "{{ trigger.id in ['startup', 'automation_reload', 'panel_online', 'panel_sync', 'panel_refresh', 'grid3_state'] }}"
@@ -932,14 +997,14 @@ actions:
               topic: "{{ panel_topic }}/set/grid/3"
               qos: 1
               retain: true
-              payload: "{{ {'label': grid3_label, 'state': states(grid3_state_entity) if grid3_state_entity | length > 0 else 'stateless'} | tojson }}"
+              payload: "{{ {'label': grid3_label, 'icon': grid3_icon if grid3_icon not in ['', 'none'] else '', 'state': states(grid3_state_entity) if grid3_state_entity | length > 0 else 'stateless'} | tojson }}"
   - choose:
-      - conditions: "{{ trigger.id == 'grid3_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid3_label | length > 0 and grid3_state_entity | length > 0 and states(grid3_state_entity) not in ['unknown', 'unavailable'] }}"
+      - conditions: "{{ trigger.id == 'grid3_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid3_label | length > 0 or grid3_icon not in ['', 'none']) and grid3_state_entity | length > 0 and states(grid3_state_entity) not in ['unknown', 'unavailable'] }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ grid3_state_entity }}"
-      - conditions: "{{ trigger.id == 'grid3_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid3_label | length > 0 and grid3_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'grid3_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid3_label | length > 0 or grid3_icon not in ['', 'none']) and grid3_state_entity | length == 0 }}"
         sequence: !input grid3_action
   - choose:
       - conditions: "{{ trigger.id in ['startup', 'automation_reload', 'panel_online', 'panel_sync', 'panel_refresh', 'grid4_state'] }}"
@@ -949,14 +1014,14 @@ actions:
               topic: "{{ panel_topic }}/set/grid/4"
               qos: 1
               retain: true
-              payload: "{{ {'label': grid4_label, 'state': states(grid4_state_entity) if grid4_state_entity | length > 0 else 'stateless'} | tojson }}"
+              payload: "{{ {'label': grid4_label, 'icon': grid4_icon if grid4_icon not in ['', 'none'] else '', 'state': states(grid4_state_entity) if grid4_state_entity | length > 0 else 'stateless'} | tojson }}"
   - choose:
-      - conditions: "{{ trigger.id == 'grid4_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid4_label | length > 0 and grid4_state_entity | length > 0 and states(grid4_state_entity) not in ['unknown', 'unavailable'] }}"
+      - conditions: "{{ trigger.id == 'grid4_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid4_label | length > 0 or grid4_icon not in ['', 'none']) and grid4_state_entity | length > 0 and states(grid4_state_entity) not in ['unknown', 'unavailable'] }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ grid4_state_entity }}"
-      - conditions: "{{ trigger.id == 'grid4_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid4_label | length > 0 and grid4_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'grid4_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid4_label | length > 0 or grid4_icon not in ['', 'none']) and grid4_state_entity | length == 0 }}"
         sequence: !input grid4_action
   - choose:
       - conditions: "{{ trigger.id in ['startup', 'automation_reload', 'panel_online', 'panel_sync', 'panel_refresh', 'grid5_state'] }}"
@@ -966,14 +1031,14 @@ actions:
               topic: "{{ panel_topic }}/set/grid/5"
               qos: 1
               retain: true
-              payload: "{{ {'label': grid5_label, 'state': states(grid5_state_entity) if grid5_state_entity | length > 0 else 'stateless'} | tojson }}"
+              payload: "{{ {'label': grid5_label, 'icon': grid5_icon if grid5_icon not in ['', 'none'] else '', 'state': states(grid5_state_entity) if grid5_state_entity | length > 0 else 'stateless'} | tojson }}"
   - choose:
-      - conditions: "{{ trigger.id == 'grid5_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid5_label | length > 0 and grid5_state_entity | length > 0 and states(grid5_state_entity) not in ['unknown', 'unavailable'] }}"
+      - conditions: "{{ trigger.id == 'grid5_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid5_label | length > 0 or grid5_icon not in ['', 'none']) and grid5_state_entity | length > 0 and states(grid5_state_entity) not in ['unknown', 'unavailable'] }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ grid5_state_entity }}"
-      - conditions: "{{ trigger.id == 'grid5_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid5_label | length > 0 and grid5_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'grid5_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid5_label | length > 0 or grid5_icon not in ['', 'none']) and grid5_state_entity | length == 0 }}"
         sequence: !input grid5_action
   - choose:
       - conditions: "{{ trigger.id in ['startup', 'automation_reload', 'panel_online', 'panel_sync', 'panel_refresh', 'grid6_state'] }}"
@@ -983,14 +1048,14 @@ actions:
               topic: "{{ panel_topic }}/set/grid/6"
               qos: 1
               retain: true
-              payload: "{{ {'label': grid6_label, 'state': states(grid6_state_entity) if grid6_state_entity | length > 0 else 'stateless'} | tojson }}"
+              payload: "{{ {'label': grid6_label, 'icon': grid6_icon if grid6_icon not in ['', 'none'] else '', 'state': states(grid6_state_entity) if grid6_state_entity | length > 0 else 'stateless'} | tojson }}"
   - choose:
-      - conditions: "{{ trigger.id == 'grid6_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid6_label | length > 0 and grid6_state_entity | length > 0 and states(grid6_state_entity) not in ['unknown', 'unavailable'] }}"
+      - conditions: "{{ trigger.id == 'grid6_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid6_label | length > 0 or grid6_icon not in ['', 'none']) and grid6_state_entity | length > 0 and states(grid6_state_entity) not in ['unknown', 'unavailable'] }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ grid6_state_entity }}"
-      - conditions: "{{ trigger.id == 'grid6_press' and 'buttons' in [page1, page2, page3, page4, page5] and grid6_label | length > 0 and grid6_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'grid6_press' and 'buttons' in [page1, page2, page3, page4, page5] and (grid6_label | length > 0 or grid6_icon not in ['', 'none']) and grid6_state_entity | length == 0 }}"
         sequence: !input grid6_action
   - choose:
       - conditions: "{{ trigger.id in ['startup', 'automation_reload', 'panel_online', 'panel_sync', 'panel_refresh', 'media_power_state'] }}"
@@ -1048,6 +1113,12 @@ actions:
               payload: "{{ button1_label }}"
           - action: mqtt.publish
             data:
+              topic: "{{ panel_topic }}/set/button1/icon"
+              qos: 1
+              retain: true
+              payload: "{{ button1_icon if button1_icon not in ['', 'none'] else '' }}"
+          - action: mqtt.publish
+            data:
               topic: "{{ panel_topic }}/set/button1/state"
               qos: 1
               retain: true
@@ -1058,6 +1129,12 @@ actions:
               qos: 1
               retain: true
               payload: "{{ button2_label }}"
+          - action: mqtt.publish
+            data:
+              topic: "{{ panel_topic }}/set/button2/icon"
+              qos: 1
+              retain: true
+              payload: "{{ button2_icon if button2_icon not in ['', 'none'] else '' }}"
           - action: mqtt.publish
             data:
               topic: "{{ panel_topic }}/set/button2/state"
@@ -1072,6 +1149,12 @@ actions:
               payload: "{{ button3_label }}"
           - action: mqtt.publish
             data:
+              topic: "{{ panel_topic }}/set/button3/icon"
+              qos: 1
+              retain: true
+              payload: "{{ button3_icon if button3_icon not in ['', 'none'] else '' }}"
+          - action: mqtt.publish
+            data:
               topic: "{{ panel_topic }}/set/button3/state"
               qos: 1
               retain: true
@@ -1084,6 +1167,12 @@ actions:
               payload: "{{ button4_label }}"
           - action: mqtt.publish
             data:
+              topic: "{{ panel_topic }}/set/button4/icon"
+              qos: 1
+              retain: true
+              payload: "{{ button4_icon if button4_icon not in ['', 'none'] else '' }}"
+          - action: mqtt.publish
+            data:
               topic: "{{ panel_topic }}/set/button4/state"
               qos: 1
               retain: true
@@ -1094,6 +1183,12 @@ actions:
               qos: 1
               retain: true
               payload: "{{ button5_label }}"
+          - action: mqtt.publish
+            data:
+              topic: "{{ panel_topic }}/set/button5/icon"
+              qos: 1
+              retain: true
+              payload: "{{ button5_icon if button5_icon not in ['', 'none'] else '' }}"
           - action: mqtt.publish
             data:
               topic: "{{ panel_topic }}/set/button5/state"
@@ -1133,6 +1228,12 @@ actions:
                 {% else %}{{ chip_neutral_color }}{% endif %}
           - action: mqtt.publish
             data:
+              topic: "{{ panel_topic }}/set/chip1/icon"
+              qos: 1
+              retain: true
+              payload: "{{ (chip_device_class_symbols.get(state_attr(chip1_sensor, 'device_class') | string, '') if chip1_icon == 'auto' else ('' if chip1_icon in ['', 'none'] else chip1_icon)) if chip1_sensor | length > 0 else '' }}"
+          - action: mqtt.publish
+            data:
               topic: "{{ panel_topic }}/set/chip2"
               qos: 1
               retain: true
@@ -1150,6 +1251,12 @@ actions:
                   {% elif (chip2_warn_above is number and val > chip2_warn_above) or (chip2_warn_below is number and val < chip2_warn_below) %}{{ chip_warn_color }}
                   {% else %}{{ chip_ok_color }}{% endif %}
                 {% else %}{{ chip_neutral_color }}{% endif %}
+          - action: mqtt.publish
+            data:
+              topic: "{{ panel_topic }}/set/chip2/icon"
+              qos: 1
+              retain: true
+              payload: "{{ (chip_device_class_symbols.get(state_attr(chip2_sensor, 'device_class') | string, '') if chip2_icon == 'auto' else ('' if chip2_icon in ['', 'none'] else chip2_icon)) if chip2_sensor | length > 0 else '' }}"
           - action: mqtt.publish
             data:
               topic: "{{ panel_topic }}/set/chip3"
@@ -1171,6 +1278,12 @@ actions:
                 {% else %}{{ chip_neutral_color }}{% endif %}
           - action: mqtt.publish
             data:
+              topic: "{{ panel_topic }}/set/chip3/icon"
+              qos: 1
+              retain: true
+              payload: "{{ (chip_device_class_symbols.get(state_attr(chip3_sensor, 'device_class') | string, '') if chip3_icon == 'auto' else ('' if chip3_icon in ['', 'none'] else chip3_icon)) if chip3_sensor | length > 0 else '' }}"
+          - action: mqtt.publish
+            data:
               topic: "{{ panel_topic }}/set/chip4"
               qos: 1
               retain: true
@@ -1188,6 +1301,12 @@ actions:
                   {% elif (chip4_warn_above is number and val > chip4_warn_above) or (chip4_warn_below is number and val < chip4_warn_below) %}{{ chip_warn_color }}
                   {% else %}{{ chip_ok_color }}{% endif %}
                 {% else %}{{ chip_neutral_color }}{% endif %}
+          - action: mqtt.publish
+            data:
+              topic: "{{ panel_topic }}/set/chip4/icon"
+              qos: 1
+              retain: true
+              payload: "{{ (chip_device_class_symbols.get(state_attr(chip4_sensor, 'device_class') | string, '') if chip4_icon == 'auto' else ('' if chip4_icon in ['', 'none'] else chip4_icon)) if chip4_sensor | length > 0 else '' }}"
 
   - choose:
       - conditions: "{{ trigger.id in ['clock', 'startup', 'panel_online', 'panel_sync'] }}"
@@ -1420,6 +1539,12 @@ actions:
                 {% else %}
                   {{ chip_neutral_color }}
                 {% endif %}
+          - action: mqtt.publish
+            data:
+              topic: "{{ panel_topic }}/set/chip1/icon"
+              qos: 1
+              retain: true
+              payload: "{{ (chip_device_class_symbols.get(state_attr(chip1_sensor, 'device_class') | string, '') if chip1_icon == 'auto' else ('' if chip1_icon in ['', 'none'] else chip1_icon)) if chip1_sensor | length > 0 else '' }}"
 
   - choose:
       - conditions: "{{ chip2_sensor | length > 0 and trigger.id in ['chip2', 'startup', 'panel_online', 'panel_sync'] }}"
@@ -1452,6 +1577,12 @@ actions:
                 {% else %}
                   {{ chip_neutral_color }}
                 {% endif %}
+          - action: mqtt.publish
+            data:
+              topic: "{{ panel_topic }}/set/chip2/icon"
+              qos: 1
+              retain: true
+              payload: "{{ (chip_device_class_symbols.get(state_attr(chip2_sensor, 'device_class') | string, '') if chip2_icon == 'auto' else ('' if chip2_icon in ['', 'none'] else chip2_icon)) if chip2_sensor | length > 0 else '' }}"
 
   - choose:
       - conditions: "{{ chip3_sensor | length > 0 and trigger.id in ['chip3', 'startup', 'panel_online', 'panel_sync'] }}"
@@ -1484,6 +1615,12 @@ actions:
                 {% else %}
                   {{ chip_neutral_color }}
                 {% endif %}
+          - action: mqtt.publish
+            data:
+              topic: "{{ panel_topic }}/set/chip3/icon"
+              qos: 1
+              retain: true
+              payload: "{{ (chip_device_class_symbols.get(state_attr(chip3_sensor, 'device_class') | string, '') if chip3_icon == 'auto' else ('' if chip3_icon in ['', 'none'] else chip3_icon)) if chip3_sensor | length > 0 else '' }}"
 
   - choose:
       - conditions: "{{ chip4_sensor | length > 0 and trigger.id in ['chip4', 'startup', 'panel_online', 'panel_sync'] }}"
@@ -1516,6 +1653,12 @@ actions:
                 {% else %}
                   {{ chip_neutral_color }}
                 {% endif %}
+          - action: mqtt.publish
+            data:
+              topic: "{{ panel_topic }}/set/chip4/icon"
+              qos: 1
+              retain: true
+              payload: "{{ (chip_device_class_symbols.get(state_attr(chip4_sensor, 'device_class') | string, '') if chip4_icon == 'auto' else ('' if chip4_icon in ['', 'none'] else chip4_icon)) if chip4_sensor | length > 0 else '' }}"
 
   - choose:
       - conditions: "{{ trigger.id == 'button1_state' }}"
@@ -1585,48 +1728,48 @@ actions:
               payload: "wake"
 
   - choose:
-      - conditions: "{{ trigger.id == 'btn1_press' and button1_label | length > 0 and button1_state_entity | length > 0 }}"
+      - conditions: "{{ trigger.id == 'btn1_press' and (button1_label | length > 0 or button1_icon not in ['', 'none']) and button1_state_entity | length > 0 }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ button1_state_entity }}"
-      - conditions: "{{ trigger.id == 'btn1_press' and button1_label | length > 0 and button1_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'btn1_press' and (button1_label | length > 0 or button1_icon not in ['', 'none']) and button1_state_entity | length == 0 }}"
         sequence: !input button1_action
 
   - choose:
-      - conditions: "{{ trigger.id == 'btn2_press' and button2_label | length > 0 and button2_state_entity | length > 0 }}"
+      - conditions: "{{ trigger.id == 'btn2_press' and (button2_label | length > 0 or button2_icon not in ['', 'none']) and button2_state_entity | length > 0 }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ button2_state_entity }}"
-      - conditions: "{{ trigger.id == 'btn2_press' and button2_label | length > 0 and button2_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'btn2_press' and (button2_label | length > 0 or button2_icon not in ['', 'none']) and button2_state_entity | length == 0 }}"
         sequence: !input button2_action
 
   - choose:
-      - conditions: "{{ trigger.id == 'btn3_press' and button3_label | length > 0 and button3_state_entity | length > 0 }}"
+      - conditions: "{{ trigger.id == 'btn3_press' and (button3_label | length > 0 or button3_icon not in ['', 'none']) and button3_state_entity | length > 0 }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ button3_state_entity }}"
-      - conditions: "{{ trigger.id == 'btn3_press' and button3_label | length > 0 and button3_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'btn3_press' and (button3_label | length > 0 or button3_icon not in ['', 'none']) and button3_state_entity | length == 0 }}"
         sequence: !input button3_action
 
   - choose:
-      - conditions: "{{ trigger.id == 'btn4_press' and button4_label | length > 0 and button4_state_entity | length > 0 }}"
+      - conditions: "{{ trigger.id == 'btn4_press' and (button4_label | length > 0 or button4_icon not in ['', 'none']) and button4_state_entity | length > 0 }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ button4_state_entity }}"
-      - conditions: "{{ trigger.id == 'btn4_press' and button4_label | length > 0 and button4_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'btn4_press' and (button4_label | length > 0 or button4_icon not in ['', 'none']) and button4_state_entity | length == 0 }}"
         sequence: !input button4_action
 
   - choose:
-      - conditions: "{{ trigger.id == 'btn5_press' and button5_label | length > 0 and button5_state_entity | length > 0 }}"
+      - conditions: "{{ trigger.id == 'btn5_press' and (button5_label | length > 0 or button5_icon not in ['', 'none']) and button5_state_entity | length > 0 }}"
         sequence:
           - action: homeassistant.toggle
             target:
               entity_id: "{{ button5_state_entity }}"
-      - conditions: "{{ trigger.id == 'btn5_press' and button5_label | length > 0 and button5_state_entity | length == 0 }}"
+      - conditions: "{{ trigger.id == 'btn5_press' and (button5_label | length > 0 or button5_icon not in ['', 'none']) and button5_state_entity | length == 0 }}"
         sequence: !input button5_action
 
   - choose:

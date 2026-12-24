@@ -40,6 +40,8 @@ static inline const lv_font_t *font_ui_16(void) { return &ui_font_noto_16; }
 static inline const lv_font_t *font_ui_22(void) { return &ui_font_noto_22; }
 static inline const lv_font_t *font_ui_24(void) { return &ui_font_temperature_28_bold; }
 static inline const lv_font_t *font_icons_24(void) { return &ui_font_icons_24; }
+static inline const lv_font_t *font_symbols_32(void) { return &ui_font_symbols_32; }
+static inline const lv_font_t *font_chip_symbols_14(void) { return &ui_font_chip_symbols_14; }
 static inline const lv_font_t *font_weather_symbols_14(void) { return &ui_font_weather_symbols_14; }
 
 static inline void style_panel(lv_obj_t *object, uint32_t color, int radius) {

@@ -3338,4 +3338,3 @@ lv_font_t ui_font_noto_13 = {
 
 
 #endif /*#if UI_FONT_NOTO_13*/
-

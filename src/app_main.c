@@ -99,6 +99,15 @@ static void on_mqtt_connected(esp_mqtt_client_handle_t client, void *user_ctx) {
     ui_set_mqtt_state("MQTT ok");
 }
 
+/* The client keeps retrying, so the links show as connecting. Home Assistant is
+ * unknown until its retained clock or birth message arrives again. */
+static void on_mqtt_disconnected(void *user_ctx) {
+    (void)user_ctx;
+    ui_set_connection_status("MQTT disconnected");
+    ui_set_ha_state("HA...");
+    ui_set_mqtt_state("MQTT...");
+}
+
 static void publish_state(const char *suffix, const char *payload) {
     ESP_ERROR_CHECK_WITHOUT_ABORT(publish_runtime_topic(suffix, payload, true));
 }
@@ -354,6 +363,11 @@ static bool handle_input(const char *suffix, const char *payload) {
         echo_input(suffix, canonical, payload);
         return true;
     }
+    if (panel_topic_input_index(suffix, "button", "/icon", PANEL_FOOTER_BUTTON_COUNT, &index, &canonical)) {
+        ui_set_button_icon(index, payload);
+        echo_input(suffix, canonical, payload);
+        return true;
+    }
     if (panel_topic_input_index(suffix, "button", "/state", PANEL_FOOTER_BUTTON_COUNT, &index, &canonical)) {
         ui_set_button_state(index, payload);
         echo_input(suffix, canonical, payload);
@@ -366,6 +380,11 @@ static bool handle_input(const char *suffix, const char *payload) {
     }
     if (panel_topic_input_index(suffix, "chip", "/color", PANEL_CHIP_COUNT, &index, &canonical)) {
         ui_set_measurement_chip_color(index, payload);
+        echo_input(suffix, canonical, payload);
+        return true;
+    }
+    if (panel_topic_input_index(suffix, "chip", "/icon", PANEL_CHIP_COUNT, &index, &canonical)) {
+        ui_set_measurement_chip_icon(index, payload);
         echo_input(suffix, canonical, payload);
         return true;
     }
@@ -413,7 +432,7 @@ static void network_start_task(void *arg) {
      * Keep startup alive without blocking the display or the setup portal. */
     while (!wifi_manager_station_ready()) vTaskDelay(pdMS_TO_TICKS(1000));
     ui_set_wifi_state("WiFi ok");
-    const esp_err_t err = mqtt_app_start(on_mqtt_connected, on_mqtt_message, NULL);
+    const esp_err_t err = mqtt_app_start(on_mqtt_connected, on_mqtt_disconnected, on_mqtt_message, NULL);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "MQTT start failed: %s", esp_err_to_name(err));
         ui_set_connection_status("MQTT start failed");

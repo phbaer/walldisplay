@@ -1,10 +1,14 @@
 """Shared configuration schema and migrations for forms, YAML and runtime."""
 from __future__ import annotations
 
+import re
+
 import voluptuous as vol
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
-from .pages import DEFAULT_PAGE_SLOTS, GRID_COUNT, MAX_PAGE_SLOTS, PAGE_NAMES, layout_payload
+from .pages import DEFAULT_PAGE_SLOTS, GRID_COUNT, MAX_PAGE_SLOTS, PAGE_LABELS, PAGE_NAMES, layout_payload
+from .symbols import AUTO_SYMBOL, NO_SYMBOL, chip_symbol_options, symbol_options, valid_chip_symbol, valid_symbol
 
 from .const import (
     CHIP_COUNT,
@@ -33,9 +37,11 @@ from .const import (
     DOMAIN,
     FOOTER_BUTTON_COUNT,
     RETIRED_FAVORITE_COUNT,
+    chip_icon_key,
     chip_sensor_key,
     CHIP_THRESHOLD_KEYS,
     retired_favorite_keys,
+    footer_icon_key,
     footer_label_key,
     footer_state_key,
 )
@@ -111,7 +117,36 @@ def _form_schema(fields):
     })
 
 
+def _flatten(user_input):
+    """Form sections nest their fields; configuration keys stay flat."""
+    flat = {}
+    for key, value in (user_input or {}).items():
+        if isinstance(value, dict):
+            flat.update(value)
+        else:
+            flat[key] = value
+    return flat
+
+
+def _sectioned(schema, groups):
+    """Group a flat form schema into collapsible sections.
+
+    groups lists (section key, field keys, collapsed); fields that no group
+    names stay at the top of the form, before the sections.
+    """
+    fields = dict(schema.schema)
+    by_name = {key.schema: key for key in fields}
+    grouped = {name for _, names, _ in groups for name in names}
+    result = {key: validator for key, validator in fields.items() if key.schema not in grouped}
+    for section_key, names, collapsed in groups:
+        inner = {by_name[name]: fields[by_name[name]] for name in names if name in by_name}
+        if inner:
+            result[vol.Required(section_key)] = section(vol.Schema(inner), {"collapsed": collapsed})
+    return vol.Schema(result)
+
+
 def _merge_form(data, user_input, schema):
+    user_input = _flatten(user_input)
     for key, validator in schema.schema.items():
         if (isinstance(validator, selector.EntitySelector) or validator is _THRESHOLD_SELECTOR) and key.schema not in user_input:
             data[key.schema] = ""
@@ -150,13 +185,18 @@ def _updates_form_schema(defaults: dict[str, object]) -> vol.Schema:
     })
 
 
-def _display_schema(defaults: dict[str, object]) -> vol.Schema:
+def _screenshots_schema(defaults: dict[str, object]) -> vol.Schema:
     return _form_schema({
+        vol.Optional("screenshots_enabled", default=defaults.get("screenshots_enabled", False)): bool,
         vol.Optional("screenshot_token", default=defaults.get("screenshot_token", "")): selector.TextSelector(
             selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
         ),
         vol.Optional("screenshot_preview_only", default=defaults.get("screenshot_preview_only", False)): bool,
-        vol.Optional("screenshots_enabled", default=defaults.get("screenshots_enabled", False)): bool,
+    })
+
+
+def _weather_schema(defaults: dict[str, object]) -> vol.Schema:
+    return _form_schema({
         vol.Optional(CONF_WEATHER_ENTITY, default=defaults.get(CONF_WEATHER_ENTITY, "")): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="weather")
         ),
@@ -166,13 +206,44 @@ def _display_schema(defaults: dict[str, object]) -> vol.Schema:
         vol.Optional(CONF_WIND_SPEED_ENTITY, default=defaults.get(CONF_WIND_SPEED_ENTITY, "")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
         vol.Optional(CONF_RAINFALL_ENTITY, default=defaults.get(CONF_RAINFALL_ENTITY, "")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
         vol.Optional(CONF_IRRADIANCE_ENTITY, default=defaults.get(CONF_IRRADIANCE_ENTITY, "")): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
+    })
+
+
+def _weather_form_schema(defaults):
+    return _sectioned(_weather_schema(defaults), [("sensors", [
+        CONF_TEMPERATURE_ENTITY, CONF_HUMIDITY_ENTITY, CONF_PRESSURE_ENTITY, CONF_WIND_SPEED_ENTITY,
+        CONF_RAINFALL_ENTITY, CONF_IRRADIANCE_ENTITY], False)])
+
+
+def _display_schema(defaults: dict[str, object]) -> vol.Schema:
+    """Clock format and the screen saver."""
+    return _form_schema({
+        vol.Optional(CONF_TIME_FORMAT, default=defaults.get(CONF_TIME_FORMAT, "24h")): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=[{"value": "24h", "label": "24-hour (13:45)"},
+                                                   {"value": "12h", "label": "12-hour (1:45 PM)"}])
+        ),
         vol.Optional(CONF_DIM_AFTER, default=defaults.get(CONF_DIM_AFTER, 300)): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
         vol.Optional(CONF_SCREEN_OFF_AFTER, default=defaults.get(CONF_SCREEN_OFF_AFTER, 600)): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
         vol.Optional(CONF_DIM_BRIGHTNESS, default=defaults.get(CONF_DIM_BRIGHTNESS, 20)): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
-        vol.Optional(CONF_TIME_FORMAT, default=defaults.get(CONF_TIME_FORMAT, "24h")): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=["24h", "12h"])
-        ),
     })
+
+
+def _display_form_schema(defaults):
+    """The form shows the timers as sliders and boxes with units."""
+    seconds = selector.NumberSelector(selector.NumberSelectorConfig(
+        min=0, max=86400, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="s"))
+    return _form_schema({
+        **{key: value for key, value in _display_schema(defaults).schema.items() if key.schema == CONF_TIME_FORMAT},
+        vol.Optional(CONF_DIM_AFTER, default=defaults.get(CONF_DIM_AFTER, 300)): seconds,
+        vol.Optional(CONF_SCREEN_OFF_AFTER, default=defaults.get(CONF_SCREEN_OFF_AFTER, 600)): seconds,
+        vol.Optional(CONF_DIM_BRIGHTNESS, default=defaults.get(CONF_DIM_BRIGHTNESS, 20)): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, max=100, step=1, mode=selector.NumberSelectorMode.SLIDER, unit_of_measurement="%")),
+    })
+
+
+def _symbol_selector():
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=symbol_options(), mode=selector.SelectSelectorMode.DROPDOWN))
 
 
 def _count_schema(key: str, maximum: int, count: int) -> vol.Schema:
@@ -194,6 +265,9 @@ def _chip_schema(defaults: dict[str, object], count: int) -> vol.Schema:
         fields[vol.Optional(chip_sensor_key(slot), default=defaults.get(chip_sensor_key(slot), ""))] = selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor")
         )
+        fields[vol.Optional(chip_icon_key(slot), default=defaults.get(chip_icon_key(slot), AUTO_SYMBOL) or NO_SYMBOL)] = (
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=chip_symbol_options(), mode=selector.SelectSelectorMode.DROPDOWN)))
         for key in CHIP_THRESHOLD_KEYS:
             # A blank box disables the limit, so there is no default to fall back to.
             current = defaults.get(key(slot), "")
@@ -202,14 +276,32 @@ def _chip_schema(defaults: dict[str, object], count: int) -> vol.Schema:
     return _form_schema(fields)
 
 
+def _chip_form_schema(defaults, count):
+    return _sectioned(_chip_schema(defaults, count), [
+        *((f"chip_{slot}", [chip_sensor_key(slot), chip_icon_key(slot), *(key(slot) for key in CHIP_THRESHOLD_KEYS)], False)
+          for slot in range(1, count + 1)),
+        ("colours", [CONF_CHIP_OK_COLOR, CONF_CHIP_WARN_COLOR, CONF_CHIP_ALERT_COLOR, CONF_CHIP_NEUTRAL_COLOR], True)])
+
+
 def _footer_schema(defaults: dict[str, object], count: int) -> vol.Schema:
     fields: dict[vol.Marker, object] = {}
     for slot in range(1, count + 1):
         fields[vol.Optional(footer_label_key(slot), default=defaults.get(footer_label_key(slot), ""))] = str
+        fields[vol.Optional(footer_icon_key(slot), default=defaults.get(footer_icon_key(slot), NO_SYMBOL) or NO_SYMBOL)] = _symbol_selector()
         fields[vol.Optional(footer_state_key(slot), default=defaults.get(footer_state_key(slot), ""))] = selector.EntitySelector(
             selector.EntitySelectorConfig()
         )
     return _form_schema(fields)
+
+
+def _footer_form_schema(defaults, count):
+    return _sectioned(_footer_schema(defaults, count), [
+        (f"button_{slot}", [footer_label_key(slot), footer_icon_key(slot), footer_state_key(slot)], False)
+        for slot in range(1, count + 1)])
+
+
+def _footer_configured(defaults, slot):
+    return bool(defaults.get(footer_label_key(slot)) or defaults.get(footer_icon_key(slot), NO_SYMBOL) not in ("", NO_SYMBOL))
 
 
 def _configured_count(defaults: dict[str, object], maximum: int, key) -> int:
@@ -227,13 +319,19 @@ def _pages_schema(defaults):
     for slot, initial in enumerate(DEFAULT_PAGE_SLOTS, 1):
         key = f"page{slot}"
         fields[vol.Optional(key, default=defaults.get(key, initial))] = selector.SelectSelector(
-            selector.SelectSelectorConfig(options=[*PAGE_NAMES, "none"]))
+            selector.SelectSelectorConfig(options=[{"value": page, "label": PAGE_LABELS[page]} for page in (*PAGE_NAMES, "none")]))
     fields[vol.Optional("default_page", default=defaults.get("default_page", "weather"))] = selector.SelectSelector(
-        selector.SelectSelectorConfig(options=list(PAGE_NAMES)))
+        selector.SelectSelectorConfig(options=[{"value": page, "label": PAGE_LABELS[page]} for page in PAGE_NAMES]))
     for page in PAGE_NAMES:
         fields[vol.Optional(f"{page}_title", default=defaults.get(f"{page}_title", page.title()))] = str
     fields[vol.Optional("tab_titles", default=defaults.get("tab_titles", False))] = selector.BooleanSelector()
     return _form_schema(fields)
+
+
+def _pages_form_schema(defaults):
+    return _sectioned(_pages_schema(defaults), [
+        ("order", [*(f"page{slot}" for slot in range(1, MAX_PAGE_SLOTS + 1)), "default_page"], False),
+        ("tabs", ["tab_titles", *(f"{page}_title" for page in PAGE_NAMES)], True)])
 
 
 def _grid_schema(defaults):
@@ -241,9 +339,36 @@ def _grid_schema(defaults):
     for slot in range(1, GRID_COUNT + 1):
         key = f"grid{slot}"
         fields[vol.Optional(f"{key}_label", default=defaults.get(f"{key}_label", ""))] = str
+        fields[vol.Optional(f"{key}_icon", default=defaults.get(f"{key}_icon", NO_SYMBOL) or NO_SYMBOL)] = _symbol_selector()
         fields[vol.Optional(f"{key}_state_entity", default=defaults.get(f"{key}_state_entity", ""))] = selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["light", "switch", "input_boolean", "fan"]))
     return _form_schema(fields)
+
+
+def _grid_form_schema(defaults):
+    """One section per control, in panel order; unused controls start collapsed."""
+    def used(slot):
+        return bool(defaults.get(f"grid{slot}_label") or defaults.get(f"grid{slot}_icon", NO_SYMBOL) not in ("", NO_SYMBOL)
+                    or defaults.get(f"grid{slot}_state_entity"))
+    return _sectioned(_grid_schema(defaults), [
+        (f"button_{slot}", [f"grid{slot}_label", f"grid{slot}_icon", f"grid{slot}_state_entity"], slot > 1 and not used(slot))
+        for slot in range(1, GRID_COUNT + 1)])
+
+
+def _symbol(value):
+    """YAML may leave a symbol empty; store "none" for no symbol."""
+    try:
+        return valid_symbol(value)
+    except ValueError as err:
+        raise vol.Invalid(str(err)) from err
+
+
+def _chip_symbol(value):
+    """Chips follow the sensor type unless a symbol, or none, is chosen."""
+    try:
+        return valid_chip_symbol(value)
+    except ValueError as err:
+        raise vol.Invalid(str(err)) from err
 
 
 def _complete_config(value):
@@ -257,11 +382,13 @@ def _complete_config(value):
     # Older entries and YAML exports may still carry panel favourites.
     retired = {key for slot in range(1, RETIRED_FAVORITE_COUNT + 1) for key in retired_favorite_keys(slot)}
     value = {key: item for key, item in value.items() if key not in retired}
-    for part in (_basic_schema({}), _updates_schema({}), _display_schema({}),
+    for part in (_basic_schema({}), _updates_schema({}), _display_schema({}), _weather_schema({}), _screenshots_schema({}),
                  _chip_schema({}, CHIP_COUNT), _footer_schema({}, FOOTER_BUTTON_COUNT),
                  _pages_schema({}), _grid_schema({})):
         schema = schema.extend({key: vol.Any("", validator) if isinstance(validator, selector.EntitySelector)
-                                else _threshold if validator is _THRESHOLD_SELECTOR else validator
+                                else _threshold if validator is _THRESHOLD_SELECTOR
+                                else _chip_symbol if re.fullmatch(r"chip\d+_icon", key.schema)
+                                else _symbol if key.schema.endswith("_icon") else validator
                                 for key, validator in part.schema.items()})
     data = schema(value)
     for key, validator in schema.schema.items():

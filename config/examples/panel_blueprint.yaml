@@ -18,24 +18,30 @@ use_blueprint:
     about_title: About
     tab_titles: false
     grid1_label: Lights
+    grid1_icon: light
     grid1_state_entity: light.living_room
     grid1_action: []
     grid2_label: Movie night
+    grid2_icon: movie
     grid2_state_entity: ''
     grid2_action:
     - action: scene.turn_on
       target:
         entity_id: scene.movie_night
     grid3_label: ''
+    grid3_icon: none
     grid3_state_entity: ''
     grid3_action: []
     grid4_label: ''
+    grid4_icon: none
     grid4_state_entity: ''
     grid4_action: []
     grid5_label: ''
+    grid5_icon: none
     grid5_state_entity: ''
     grid5_action: []
     grid6_label: ''
+    grid6_icon: none
     grid6_state_entity: ''
     grid6_action: []
     time_format: 24h
@@ -53,21 +59,25 @@ use_blueprint:
     dim_brightness: 20
     wakeup_triggers: []
     chip1_sensor: ''
+    chip1_icon: auto
     chip1_alert_above: ''
     chip1_warn_above: ''
     chip1_warn_below: ''
     chip1_alert_below: ''
     chip2_sensor: ''
+    chip2_icon: auto
     chip2_alert_above: ''
     chip2_warn_above: ''
     chip2_warn_below: ''
     chip2_alert_below: ''
     chip3_sensor: ''
+    chip3_icon: auto
     chip3_alert_above: ''
     chip3_warn_above: ''
     chip3_warn_below: ''
     chip3_alert_below: ''
     chip4_sensor: ''
+    chip4_icon: auto
     chip4_alert_above: ''
     chip4_warn_above: ''
     chip4_warn_below: ''
@@ -77,14 +87,19 @@ use_blueprint:
     chip_alert_color: alert
     chip_neutral_color: neutral
     button1_label: ''
+    button1_icon: none
     button1_state_entity: ''
     button2_label: ''
+    button2_icon: none
     button2_state_entity: ''
     button3_label: ''
+    button3_icon: none
     button3_state_entity: ''
     button4_label: ''
+    button4_icon: none
     button4_state_entity: ''
     button5_label: ''
+    button5_icon: none
     button5_state_entity: ''
     button1_action: []
     button2_action: []

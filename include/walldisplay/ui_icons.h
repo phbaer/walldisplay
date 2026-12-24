@@ -7,6 +7,9 @@
  * Keep these code points in sync with the generator's range list.
  */
 extern const lv_font_t ui_font_icons_24;
+/* 32 px button symbols for the buttons page (see src/ui_symbols.c). */
+extern const lv_font_t ui_font_symbols_32;
+extern const lv_font_t ui_font_chip_symbols_14;
 
 #define UI_ICON_WEATHER        "\xEF\x9B\x84" /* U+F6C4 cloud-sun */
 #define UI_ICON_MUSIC          "\xEF\x80\x81" /* U+F001 music */

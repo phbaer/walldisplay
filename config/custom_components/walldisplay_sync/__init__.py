@@ -39,13 +39,14 @@ from .const import (
     CONF_CHIP_WARN_COLOR,
     CONF_CHIP_ALERT_COLOR,
     CONF_CHIP_NEUTRAL_COLOR,
-    CHIP_COUNT, CHIP_THRESHOLD_KEYS, chip_color, chip_sensor_key,
-    footer_label_key, footer_state_key,
+    CHIP_COUNT, CHIP_THRESHOLD_KEYS, chip_color, chip_icon_key, chip_sensor_key,
+    footer_icon_key, footer_label_key, footer_state_key,
     FOOTER_BUTTON_COUNT,
     FAVORITES_BROWSE_ID,
     RETIRED_FAVORITE_COUNT,
 )
-from .pages import GRID_COUNT, layout_payload, grid_payload
+from .pages import GRID_COUNT, layout_payload, grid_configured, grid_payload
+from .symbols import AUTO_SYMBOL, chip_symbol, symbol_name
 from .sync_jobs import publish_independently
 from .configuration import migrate_configuration
 from .runtime import WallDisplayRuntime
@@ -596,6 +597,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "warn": config.get(CONF_CHIP_WARN_COLOR, "warn"), "ok": config.get(CONF_CHIP_OK_COLOR, "ok")})
         await publish_state(f"set/chip{slot}", f"{value}{' ' + unit if unit else ''}")
         await publish_state(f"set/chip{slot}/color", color)
+        await publish_state(f"set/chip{slot}/icon", chip_symbol(
+            config.get(chip_icon_key(slot), AUTO_SYMBOL), state.attributes.get("device_class") if state else None)
+            if sensor else "")
 
     async def publish_chips(_: Event | None = None) -> None:
         for slot in range(1, CHIP_COUNT + 1): await publish_chip(slot)
@@ -605,6 +609,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             state_entity = config.get(footer_state_key(slot), "")
             state = hass.states.get(state_entity) if state_entity else None
             await publish_state(f"set/button{slot}/label", config.get(footer_label_key(slot), ""))
+            await publish_state(f"set/button{slot}/icon", symbol_name(config.get(footer_icon_key(slot))))
             await publish_state(f"set/button{slot}/state", state.state if state else "stateless")
 
     async def browse_media(payload_text: str) -> None:
@@ -750,7 +755,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 slot = int(command.removeprefix("button"))
             except ValueError:
                 return
-            if 1 <= slot <= FOOTER_BUTTON_COUNT and config.get(footer_label_key(slot), ""):
+            if 1 <= slot <= FOOTER_BUTTON_COUNT and (config.get(footer_label_key(slot), "")
+                                                     or symbol_name(config.get(footer_icon_key(slot)))):
                 state_entity = config.get(footer_state_key(slot), "")
                 if state_entity:
                     state = hass.states.get(state_entity)
@@ -779,7 +785,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if suffix not in {str(i) for i in range(1, GRID_COUNT + 1)} or message.payload != "press":
             return
         slot = int(suffix)
-        if not config.get(f"grid{slot}_label") or "buttons" not in layout_payload(config)["pages"]:
+        if not grid_configured(config, slot) or "buttons" not in layout_payload(config)["pages"]:
             return
         entity = config.get(f"grid{slot}_state_entity", "")
         if entity:
