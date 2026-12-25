@@ -30,6 +30,9 @@ static const char *TAG = "setup_portal";
 /* Page template (~10.5 KiB) plus worst-case HTML-escaped stored values, of
  * which the custom CA certificate is the largest. */
 #define PORTAL_PAGE_MAX 24576
+/* The AP keeps ESP-IDF's default address. */
+#define PORTAL_HOST "192.168.4.1"
+#define PORTAL_ORIGIN "http://" PORTAL_HOST
 static esp_netif_t *s_ap_netif;
 static httpd_handle_t s_portal;
 static TaskHandle_t s_dns_task;
@@ -71,11 +74,14 @@ static void dns_task(void *arg) {
 
 static void dns_start(void) {
     if (s_dns_task != NULL) return;
+    /* Only the setup AP gets the catch-all answers, never the home network. */
+    esp_netif_ip_info_t ap = {0};
+    if (s_ap_netif == NULL || esp_netif_get_ip_info(s_ap_netif, &ap) != ESP_OK || ap.ip.addr == 0) return;
     const int dns_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (dns_socket < 0) return;
     /* A bounded receive lets the task notice a stop request by itself. */
     const struct timeval timeout = {.tv_sec = 0, .tv_usec = DNS_RECEIVE_TIMEOUT_MS * 1000};
-    struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(53), .sin_addr.s_addr = htonl(INADDR_ANY)};
+    struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(53), .sin_addr.s_addr = ap.ip.addr};
     atomic_store(&s_dns_stop, false);
     if (setsockopt(dns_socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) != 0 ||
         bind(dns_socket, (struct sockaddr *)&address, sizeof(address)) != 0 ||
@@ -188,9 +194,33 @@ static esp_err_t portal_forbidden(httpd_req_t *req) {
     return httpd_resp_send(req, "The setup portal is available only through the setup access point", HTTPD_RESP_USE_STRLEN);
 }
 
+/* The setup DNS answers every name with the panel's address, so a page of
+ * another site can reach the portal from a phone on the AP. Browsers name that
+ * site in Origin; only the portal's own address may change settings. Clients
+ * that send no Origin are not browsers acting for another site. */
+static bool portal_origin_allowed(httpd_req_t *req) {
+    const size_t length = httpd_req_get_hdr_value_len(req, "Origin");
+    if (length == 0) return true;
+    char origin[sizeof(PORTAL_ORIGIN)];
+    return length < sizeof(origin) &&
+           httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) == ESP_OK &&
+           strcmp(origin, PORTAL_ORIGIN) == 0;
+}
+
+static esp_err_t portal_foreign_origin(httpd_req_t *req) {
+    httpd_resp_set_status(req, "403 Forbidden");
+    return httpd_resp_send(req, "Open " PORTAL_ORIGIN "/ to change the settings", HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t portal_redirect(httpd_req_t *req);
+
 static esp_err_t portal_get(httpd_req_t *req) {
     if (!portal_request_from_ap(req)) return portal_forbidden(req);
     portal_activity();
+    /* Under any other name the page could not submit its form. */
+    char host[sizeof(PORTAL_HOST) + 3];
+    if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK ||
+        (strcmp(host, PORTAL_HOST) != 0 && strcmp(host, PORTAL_HOST ":80") != 0)) return portal_redirect(req);
     const app_config_t *config = app_config_get();
     char hostname[33] = "walldisplay";
     (void) app_config_display_hostname(config->display_name, hostname, sizeof(hostname));
@@ -314,13 +344,14 @@ static esp_err_t portal_redirect(httpd_req_t *req) {
     if (!portal_request_from_ap(req)) return portal_forbidden(req);
     portal_activity();
     httpd_resp_set_status(req, "302 Found");
-    httpd_resp_set_hdr(req, "Location", "/");
+    httpd_resp_set_hdr(req, "Location", PORTAL_ORIGIN "/");
     return httpd_resp_send(req, NULL, 0);
 }
 
 static esp_err_t portal_post(httpd_req_t *req) {
     if (!portal_request_from_ap(req)) return portal_forbidden(req);
     portal_activity();
+    if (!portal_origin_allowed(req)) return portal_foreign_origin(req);
     const int64_t now = esp_timer_get_time();
     if (now - s_portal_window_us > 60LL * 1000LL * 1000LL) { s_portal_window_us = now; s_portal_attempts = 0; }
     if (++s_portal_attempts > 5) { httpd_resp_set_status(req, "429 Too Many Requests"); return httpd_resp_send(req, "Try again later", HTTPD_RESP_USE_STRLEN); }
@@ -357,8 +388,8 @@ static esp_err_t portal_post(httpd_req_t *req) {
     bool too_long = false;
 #define PORTAL_FIELD(key, buffer) form_field(body, key, buffer, sizeof(buffer), scratch, body_size, &too_long)
     const bool has_ca = PORTAL_FIELD("ca_certificate", ca_certificate);
-    const bool has_password = PORTAL_FIELD("password", password);
-    const bool has_mqtt_password = PORTAL_FIELD("mqtt_password", mqtt_password);
+    (void) PORTAL_FIELD("password", password);
+    (void) PORTAL_FIELD("mqtt_password", mqtt_password);
     const bool has_ssid = PORTAL_FIELD("ssid", ssid);
     const bool has_name = PORTAL_FIELD("name", name);
     const bool has_mqtt_uri = PORTAL_FIELD("mqtt_uri", mqtt_uri);
@@ -380,8 +411,10 @@ static esp_err_t portal_post(httpd_req_t *req) {
     if (!has_base_topic) strlcpy(base_topic, current->base_topic, sizeof(base_topic));
     if (!has_screenshot_token || screenshot_token[0] == '\0')
         strlcpy(screenshot_token, current->screenshot_token, sizeof(screenshot_token));
-    /* A stored secret is reused for an omitted field only when everything that
-     * decides who receives it is unchanged. Otherwise a portal client could
+    /* Browsers submit a blank password field as an empty value, so an empty
+     * and an omitted field both mean "keep the saved password". A stored
+     * secret is reused only when everything that decides who receives it is
+     * unchanged. Otherwise a portal client could
      * keep the broker URI, name its own Wi-Fi network or CA certificate, and
      * have the panel present the stored MQTT password to a broker it controls. */
     const bool same_wifi = strcmp(ssid, current->wifi_ssid) == 0;
@@ -389,8 +422,8 @@ static esp_err_t portal_post(httpd_req_t *req) {
                                    strcmp(mqtt_user, current->mqtt_username) == 0 &&
                                    strcmp(ca_certificate, current->mqtt_ca_certificate) == 0 &&
                                    (require_tls || !current->mqtt_require_tls);
-    if (!has_password && same_wifi) strlcpy(password, current->wifi_password, sizeof(password));
-    if (!has_mqtt_password && same_broker_trust) strlcpy(mqtt_password, current->mqtt_password, sizeof(mqtt_password));
+    if (password[0] == '\0' && same_wifi) strlcpy(password, current->wifi_password, sizeof(password));
+    if (mqtt_password[0] == '\0' && same_broker_trust) strlcpy(mqtt_password, current->mqtt_password, sizeof(mqtt_password));
     /* The URI may embed credentials; never log its content. */
     ESP_LOGI(TAG, "Portal MQTT URI %s", mqtt_uri[0] != '\0' ? "received" : "empty");
     ESP_LOGI(TAG, "Portal request action: %s", test_only ? "test" : "save");
@@ -436,6 +469,7 @@ static esp_err_t portal_post(httpd_req_t *req) {
 static esp_err_t portal_reset(httpd_req_t *req) {
     if (!portal_request_from_ap(req)) return portal_forbidden(req);
     portal_activity();
+    if (!portal_origin_allowed(req)) return portal_foreign_origin(req);
     if (req->content_len != 0) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Unexpected request body");
     const esp_err_t reset_err = app_config_reset_runtime();
     if (reset_err != ESP_OK) {

@@ -21,6 +21,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+# What players serve as covers; fewer decoders see downloaded data.
+_IMAGE_FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "BMP")
 _DATA_CACHES = "artwork_caches"
 _DATA_VIEW = "artwork_view"
 _DATA_THUMBNAIL_CACHES = "thumbnail_caches"
@@ -94,18 +96,22 @@ _THUMBNAIL_IMAGES = 96
 
 
 def _jpeg(data: bytes) -> bytes:
-    with Image.open(BytesIO(data)) as image:
+    with Image.open(BytesIO(data), formats=_IMAGE_FORMATS) as image:
         if image.width * image.height > MAX_ARTWORK_PIXELS:
             raise ValueError("Artwork dimensions too large")
+        # Decode in full first. thumbnail() on a JPEG that is still undecoded asks
+        # for scaled decoding, which overflows a buffer in Pillow before 13.0
+        # (CVE-2026-112403) when a crafted file ignores the request.
+        image = image.convert("RGB")
         image.thumbnail((480, 480))
         output = BytesIO()
-        image.convert("RGB").save(output, "JPEG", quality=85, optimize=True)
+        image.save(output, "JPEG", quality=85, optimize=True)
         return output.getvalue()
 
 
 def _thumbnail(data: bytes) -> bytes:
     """Centre-crop to a square and encode a small baseline JPEG."""
-    with Image.open(BytesIO(data)) as image:
+    with Image.open(BytesIO(data), formats=_IMAGE_FORMATS) as image:
         if image.width * image.height > MAX_ARTWORK_PIXELS:
             raise ValueError("Artwork dimensions too large")
         side = min(image.width, image.height)

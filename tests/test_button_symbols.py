@@ -7,7 +7,7 @@ import unittest
 import yaml
 from homeassistant.helpers import config_validation as cv
 # The converter Home Assistant uses to send forms to the frontend.
-from homeassistant.helpers.data_entry_flow import to_field_list
+from probatio import to_field_list
 
 from custom_components.walldisplay_sync import configuration as conf
 from custom_components.walldisplay_sync.config_flow import MENU_OPTIONS, SETUP_MENU_OPTIONS, WallDisplayConfigFlow

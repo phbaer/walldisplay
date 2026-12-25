@@ -81,12 +81,25 @@ panel. The decision is:
   a broker it controls.
 - OTA images must carry a valid RSA-3072 signature from the trusted key and
   match the manifest hash and size. An unsigned build rejects update requests.
+- A panel refuses signed firmware older than its own. It compares the version
+  inside the signed image, so a manipulated manifest cannot hide an old release.
+  A request can set `allow_downgrade`. The check therefore stops accidents and a
+  compromised release host, but not someone who may publish to `cmd/update`;
+  restrict that topic with broker ACLs.
+- The integration offers signed pull request previews only where the user turned
+  them on.
 - Screenshot tokens are compared in constant time and never echoed.
+
+## Accepted risks
+
+- Everyone who can push a branch to the Forgejo repository can use the signing
+  key through a workflow, because it is a repository secret. Accepted on
+  2026-12-25 because only the maintainer can push, as stated by the maintainer;
+  the server's access settings were not checked. Before anyone else gets write
+  access, move signing to a separate repository.
 
 ## Open items
 
-- The signing key is still kept in the repository root on the development
-  machine. Move it to protected storage outside the repository.
 - Hardware evidence for the setup AP rows is pending; see
   [IPv6 implementation and acceptance notes](../plans/ipv6.md) and
   [SoftAP provisioning acceptance](../acceptance/softap-provisioning.md).

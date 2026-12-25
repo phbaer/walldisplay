@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import time
 import asyncio
 from datetime import datetime, timedelta
 from typing import Any
@@ -34,6 +36,7 @@ from .const import (
     CONF_TIME_FORMAT,
     CONF_DIM_BRIGHTNESS,
     CONF_UPDATE_API_URL,
+    CONF_UPDATE_PREVIEWS,
     DOMAIN,
     CONF_CHIP_OK_COLOR,
     CONF_CHIP_WARN_COLOR,
@@ -68,14 +71,15 @@ _UPDATE_CHECK_INTERVAL = timedelta(hours=6)
 _UPDATE_RETRY_INTERVAL = timedelta(minutes=5)
 _MEDIA_BROWSE_PAGE_SIZE = 8
 _MEDIA_BROWSE_RESPONSE_LIMIT = 1800
+_MEDIA_TEXT_LIMIT = 240
 
 
 def _forecast_day(value: Any) -> str:
     """Return a compact weekday label from a Home Assistant forecast timestamp."""
     if isinstance(value, datetime):
-        return value.strftime("%a")
+        return dt_util.as_local(value).strftime("%a")
     try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).strftime("%a")
+        return dt_util.as_local(datetime.fromisoformat(str(value).replace("Z", "+00:00"))).strftime("%a")
     except ValueError:
         return str(value)[:3]
 
@@ -123,6 +127,15 @@ def _browse_tree(response: Any, entity_id: str) -> dict[str, Any]:
 def _truncate_utf8(value: str, limit: int) -> str:
     """Truncate on a UTF-8 code-point boundary for fixed-size firmware fields."""
     return value.encode("utf-8")[:limit].decode("utf-8", errors="ignore")
+
+
+def _rounded(values: list[float | None]) -> list[float | None]:
+    """Drop digits the graph cannot show.
+
+    Recorder means carry about 15 digits, and three such series exceed the
+    panel's 2048-byte receive buffer, which drops the whole weather message.
+    """
+    return [round(value, 2) if value is not None else None for value in values]
 
 
 def _trend_day_start(starts: list[Any], midnight: datetime) -> int | None:
@@ -226,6 +239,11 @@ def _hourly_means(statistics: list[Any], starts: list[Any]) -> list[float | None
     return [means.get(when) if (when := _statistic_time(start)) is not None else None for start in starts]
 
 
+def _media_text(value: Any) -> str:
+    """Return text the panel can receive: its whole message is limited to 2047 bytes."""
+    return _truncate_utf8(str(value), _MEDIA_TEXT_LIMIT) if value else ""
+
+
 def _media_class(value: Any) -> str:
     """Return a short Home Assistant media class, or an empty string."""
     return value if isinstance(value, str) and 0 < len(value) <= 23 and value.isascii() else ""
@@ -306,6 +324,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     rainfall_entity = config.get(CONF_RAINFALL_ENTITY, "")
     irradiance_entity = config.get(CONF_IRRADIANCE_ENTITY, "")
     update_api_url = config.get(CONF_UPDATE_API_URL, "")
+    update_previews = config.get(CONF_UPDATE_PREVIEWS, False)
     entry.runtime_data = WallDisplayRuntime(hass, topic, entry.title, entry.unique_id or entry.entry_id)
     entry.runtime_data.platforms = [Platform.IMAGE] if config.get("screenshot_preview_only", False) else _PLATFORMS
     if config.get("screenshot_preview_only", False):
@@ -323,6 +342,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     current_version = ""
     last_update_check: datetime | None = None
+    update_check_failed = False
     update_check_lock = asyncio.Lock()
     update_issue_id = f"{_UPDATE_ISSUE_PREFIX}{entry.entry_id}"
     if not update_api_url:
@@ -338,7 +358,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             raise HomeAssistantError("The panel has not reported its firmware version yet")
         if not update_api_url:
             raise HomeAssistantError("Firmware update checks are disabled in the integration settings")
-        release = await async_latest_release(hass, update_api_url)
+        release = await async_latest_release(hass, update_api_url, update_previews)
         if release is None:
             raise HomeAssistantError("The firmware release feed is unavailable; try again later")
         return release if is_newer(current_version, release) else None
@@ -346,15 +366,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data.find_update = find_update
 
     async def check_for_update(force: bool = False) -> None:
-        nonlocal last_update_check
+        nonlocal last_update_check, update_check_failed
         if not current_version or not update_api_url:
             return
         now = dt_util.now()
-        if not force and last_update_check is not None and now - last_update_check < _UPDATE_RETRY_INTERVAL:
+        # Every panel heartbeat asks; only a failed check is repeated early.
+        interval = _UPDATE_RETRY_INTERVAL if update_check_failed else _UPDATE_CHECK_INTERVAL
+        if not force and last_update_check is not None and now - last_update_check < interval:
             return
-        last_update_check = now
+        last_update_check, update_check_failed = now, False
         async with update_check_lock:
-            release = await async_latest_release(hass, update_api_url)
+            release = await async_latest_release(hass, update_api_url, update_previews)
+            update_check_failed = release is None
             # Keep an existing issue when the release API is temporarily
             # unavailable. A later panel heartbeat or scheduled check retries.
             if release is None:
@@ -386,6 +409,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 },
             )
 
+    async def scheduled_update_check(_: datetime) -> None:
+        # Home Assistant never awaits what a lambda returns, so this is a function.
+        await check_for_update(force=True)
+
     async def panel_version(message: mqtt.ReceiveMessage) -> None:
         nonlocal current_version
         try:
@@ -397,21 +424,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         runtime = entry.runtime_data
         if state in {"queued", "checking", "installing"}:
             runtime.update_running = True
+            runtime.update_seen = time.monotonic()
             if isinstance(version, str) and version:
                 runtime.update_target = version
         elif state == "error":
             runtime.update_running = False
             runtime.update_target = ""
+        # During an update and after an error this is the requested version.
+        if state in {"queued", "checking", "installing", "rebooting", "error"}:
+            return
         if isinstance(version, str) and version:
-            if version != current_version:
-                current_version = version
+            new_version = version != current_version
+            current_version = version
             if (runtime.update_running and runtime.update_target and
                     getattr(message, "topic", "").endswith("/state/device") and version == runtime.update_target):
                 runtime.update_running = False
                 runtime.update_target = ""
             # The panel publishes retained device information periodically.
             # Retry checks after startup/network failures, with a debounce.
-            await check_for_update()
+            await check_for_update(force=new_version)
 
     # Last payload per retained state topic. Entities also report
     # attribute-only updates (LMS every few seconds); unchanged payloads are
@@ -422,7 +453,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if published.get(subtopic) == payload:
             return
         published[subtopic] = payload
-        await mqtt.async_publish(hass, f"{topic}/{subtopic}", payload, 1, True)
+        try:
+            await mqtt.async_publish(hass, f"{topic}/{subtopic}", payload, 1, True)
+        except Exception:
+            # Not sent: the same payload must go out next time.
+            if published.get(subtopic) == payload:
+                del published[subtopic]
+            raise
 
     media_generation = 0
     async def publish_media(_: Event | None = None) -> None:
@@ -435,10 +472,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         attrs = state.attributes
         payload: dict[str, Any] = {
             "state": state.state,
-            "title": attrs.get("media_title") or ("Media idle" if state.state in {"idle", "off", "standby"} else state.state.title()),
-            "artist": attrs.get("media_artist") or "",
-            "album": attrs.get("media_album_name") or "",
-            "source": attrs.get("source") or "",
+            "title": _media_text(attrs.get("media_title")) or ("Media idle" if state.state in {"idle", "off", "standby"} else state.state.title()),
+            "artist": _media_text(attrs.get("media_artist")),
+            "album": _media_text(attrs.get("media_album_name")),
+            "source": _media_text(attrs.get("source")),
             "volume_level": attrs.get("volume_level"),
             "artwork_url": "",
         }
@@ -447,7 +484,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if base_url and await artwork.async_update(source):
             payload["artwork_url"] = artwork.url(base_url)
         if generation == media_generation:
-            await publish_state("set/media", json.dumps(payload))
+            await publish_state("set/media", json.dumps(payload, ensure_ascii=False))
 
     async def publish_media_power(_: Event | None = None) -> None:
         state = hass.states.get(power_switch) if power_switch else None
@@ -573,7 +610,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         wind_speed, wind_unit = metric_with_unit(wind_speed_entity, "wind_speed", "wind_speed_unit")
         rainfall, rainfall_unit = metric_with_unit(rainfall_entity, "precipitation", "precipitation_unit")
         irradiance, irradiance_unit = metric_with_unit(irradiance_entity, "irradiance", "irradiance_unit")
-        payload = {"condition": state.state, "temperature": temperature, "humidity": metric(humidity_entity, "humidity"), "pressure": pressure, "wind_speed": wind_speed, "wind_unit": wind_unit, "rainfall": rainfall, "rainfall_unit": rainfall_unit, "irradiance": irradiance, "irradiance_unit": irradiance_unit, "trend": trend, "trend_day_start": trend_day_start, "trend_forecast": trend_forecast if trend else [], "rain_forecast": rain_forecast if trend else [], "rain_history": rain_history, "rain_forecast_unit": str(attrs.get("precipitation_unit") or "mm"), "pressure_trend": pressure_trend, "pressure_forecast": _anchored_forecast(pressure_forecast, pressure_trend[-1]) if pressure_trend else [], "pressure_unit": pressure_unit, "forecast": [
+        payload = {"condition": state.state, "temperature": temperature, "humidity": metric(humidity_entity, "humidity"), "pressure": pressure, "wind_speed": wind_speed, "wind_unit": wind_unit, "rainfall": rainfall, "rainfall_unit": rainfall_unit, "irradiance": irradiance, "irradiance_unit": irradiance_unit, "trend": _rounded(trend), "trend_day_start": trend_day_start, "trend_forecast": _rounded(trend_forecast) if trend else [], "rain_forecast": _rounded(rain_forecast) if trend else [], "rain_history": _rounded(rain_history), "rain_forecast_unit": str(attrs.get("precipitation_unit") or "mm"), "pressure_trend": _rounded(pressure_trend), "pressure_forecast": _rounded(_anchored_forecast(pressure_forecast, pressure_trend[-1])) if pressure_trend else [], "pressure_unit": pressure_unit, "forecast": [
             {"day": _forecast_day(item.get("datetime", "")), "condition": item.get("condition", "unknown"), "high": item.get("temperature"), "low": item.get("templow", item.get("temperature"))} for item in forecast]}
         await publish_state("set/weather", json.dumps(payload))
 
@@ -729,7 +766,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         if command == "volume":
             try:
-                volume_level = min(100, max(0, float(message.payload))) / 100
+                volume = float(message.payload)
+                if not math.isfinite(volume):
+                    raise ValueError("Volume must be finite")
+                volume_level = min(100, max(0, volume)) / 100
             except (TypeError, ValueError):
                 _LOGGER.warning("Ignoring invalid WallDisplay volume payload: %r", message.payload)
                 return
@@ -838,7 +878,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(await mqtt.async_subscribe(hass, f"{topic}/state/update", panel_version, 1))
     if update_api_url:
         entry.async_on_unload(
-            async_track_time_interval(hass, lambda _: check_for_update(force=True), _UPDATE_CHECK_INTERVAL)
+            async_track_time_interval(hass, scheduled_update_check, _UPDATE_CHECK_INTERVAL)
         )
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await publish_all()

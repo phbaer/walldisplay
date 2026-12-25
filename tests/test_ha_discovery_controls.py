@@ -67,11 +67,13 @@ int main(void) {
     configs = []
     identifiers = set()
     cleared = set()
+    discovery_topics = set()
     for line in output.splitlines():
         topic, payload = line.split('\t', 1)
         if payload == '':
             cleared.add(topic)
             continue
+        discovery_topics.add(topic)
         component = topic.split('/')[1]
         raw = json.loads(payload)
         expanded = {abbreviations.ABBREVIATIONS.get(k, k): v for k, v in raw.items()}
@@ -117,6 +119,11 @@ int main(void) {
                         f'homeassistant/select/walldisplay_wd_test_panel_favorite{i}_icon/config',
                         f'wd/test-panel/state/media/favorite{i}/label', f'wd/test-panel/state/media/favorite{i}/icon'))
     assert cleared == retired
+    # The ACL example must let the panel publish each of its discovery entities.
+    acl = {line.removeprefix('topic write ') for line in (ROOT / 'config/mosquitto-acl.example').read_text().splitlines()
+           if line.startswith('topic write homeassistant/') and '/walldisplay_' in line}
+    published = {topic for topic in discovery_topics | retired if topic.startswith('homeassistant/')}
+    assert acl == {topic.replace('walldisplay_wd_test_panel_', 'walldisplay_panel_living_room_') for topic in published}
     assert {'state/device', 'state/update', 'state/screenshot', 'state/config/error', 'state/config/pages',
             'state/config/default_page', 'state/config/base_topic', 'state/page', 'state/contract_version',
             'state/screenshots_enabled', 'state/display_power', 'state/media/power', 'state/hostname'} <= states

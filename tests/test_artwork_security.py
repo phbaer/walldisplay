@@ -1,12 +1,15 @@
 """Exercise HTTP limits, retries and competing artwork downloads without network."""
 import asyncio
+from io import BytesIO
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 from homeassistant.core import HomeAssistant  # Initialize HA validation before other imports.
 from aiohttp import ClientError
-from custom_components.walldisplay_sync.artwork import ArtworkCache, _jpeg
+from PIL import Image, UnidentifiedImageError
+from PIL.JpegImagePlugin import JpegImageFile
+from custom_components.walldisplay_sync.artwork import ArtworkCache, _jpeg, _thumbnail
 
 
 def response(chunks, length=None):
@@ -21,6 +24,21 @@ class ArtworkTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.hass = SimpleNamespace(async_add_executor_job=AsyncMock(side_effect=lambda f, data: b"jpeg:" + data))
         self.cache = ArtworkCache(self.hass, "panel")
+
+    def test_conversion_never_asks_for_scaled_jpeg_decoding(self):
+        """Pillow before 13.0 overflows a buffer there (CVE-2026-112403)."""
+        source = BytesIO()
+        Image.new("RGB", (2000, 1000), "red").save(source, "JPEG")
+        with patch.object(JpegImageFile, "draft", side_effect=AssertionError("scaled decoding")):
+            for convert, size in ((_jpeg, (480, 240)), (_thumbnail, (104, 104))):
+                with Image.open(BytesIO(convert(source.getvalue()))) as converted:
+                    self.assertEqual(converted.size, size)
+
+    def test_unusual_image_formats_are_refused(self):
+        source = BytesIO()
+        Image.new("RGB", (8, 8)).save(source, "TIFF")
+        with self.assertRaises(UnidentifiedImageError):
+            _jpeg(source.getvalue())
 
     async def test_bounded_stream_without_content_length(self):
         @asynccontextmanager

@@ -26,6 +26,7 @@ from .const import (
     CONF_SCREEN_OFF_AFTER,
     CONF_TIME_FORMAT,
     CONF_UPDATE_API_URL,
+    CONF_UPDATE_PREVIEWS,
     DEFAULT_UPDATE_API_URL,
     CONF_WEATHER_ENTITY,
     CONF_TEMPERATURE_ENTITY,
@@ -169,6 +170,7 @@ def _basic_schema(defaults: dict[str, object]) -> vol.Schema:
 def _updates_schema(defaults: dict[str, object]) -> vol.Schema:
     return _form_schema({
         vol.Optional(CONF_UPDATE_API_URL, default=defaults.get(CONF_UPDATE_API_URL, DEFAULT_UPDATE_API_URL)): vol.All(str, _update_api_url),
+        vol.Optional(CONF_UPDATE_PREVIEWS, default=defaults.get(CONF_UPDATE_PREVIEWS, False)): bool,
     })
 
 
@@ -182,6 +184,7 @@ def _updates_form_schema(defaults: dict[str, object]) -> vol.Schema:
     """
     return _form_schema({
         vol.Optional(CONF_UPDATE_API_URL, default=defaults.get(CONF_UPDATE_API_URL, DEFAULT_UPDATE_API_URL)): str,
+        vol.Optional(CONF_UPDATE_PREVIEWS, default=defaults.get(CONF_UPDATE_PREVIEWS, False)): bool,
     })
 
 

@@ -173,10 +173,10 @@ esp_err_t wifi_manager_start(void) {
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL), TAG, "ip event register failed");
 
     wifi_config_t wifi_config = {0};
-    /* Copy bounded, NUL-terminated configuration strings without triggering
-     * truncation warnings when the compiler uses -Werror. */
-    const size_t ssid_len = strnlen(config->wifi_ssid, sizeof(wifi_config.sta.ssid) - 1);
-    const size_t password_len = strnlen(config->wifi_password, sizeof(wifi_config.sta.password) - 1);
+    /* The driver's fields hold a full 32-byte SSID or 64-digit PSK without a
+     * terminating NUL; the structure is zeroed for shorter values. */
+    const size_t ssid_len = strnlen(config->wifi_ssid, sizeof(wifi_config.sta.ssid));
+    const size_t password_len = strnlen(config->wifi_password, sizeof(wifi_config.sta.password));
     memcpy(wifi_config.sta.ssid, config->wifi_ssid, ssid_len);
     memcpy(wifi_config.sta.password, config->wifi_password, password_len);
     /* Match the authentication threshold to the provisioned network. Open
@@ -225,8 +225,8 @@ esp_err_t wifi_manager_test_station(const char *ssid, const char *password) {
     if (esp_wifi_get_config(WIFI_IF_STA, &previous) != ESP_OK) return ESP_FAIL;
     s_saved_station_config = previous;
     s_saved_station_config_valid = true;
-    size_t ssid_len = strnlen(ssid, sizeof(candidate.sta.ssid) - 1);
-    size_t pass_len = strnlen(password, sizeof(candidate.sta.password) - 1);
+    size_t ssid_len = strnlen(ssid, sizeof(candidate.sta.ssid));
+    size_t pass_len = strnlen(password, sizeof(candidate.sta.password));
     memcpy(candidate.sta.ssid, ssid, ssid_len);
     memcpy(candidate.sta.password, password, pass_len);
     /* Match the normal station setup.  Leaving this at OPEN makes the Wi-Fi
@@ -262,7 +262,8 @@ void wifi_manager_restore_station(void) {
     (void) esp_wifi_set_config(WIFI_IF_STA, &s_saved_station_config);
     xEventGroupClearBits(s_station_events, STA_READY_BITS | STA_DISCONNECTED_BIT);
     if (s_saved_station_config.sta.ssid[0] != '\0' &&
-        strcmp((const char *)s_saved_station_config.sta.ssid, "YOUR_WIFI_SSID") != 0) {
+        strncmp((const char *)s_saved_station_config.sta.ssid, "YOUR_WIFI_SSID",
+                sizeof(s_saved_station_config.sta.ssid)) != 0) {
         (void) esp_wifi_connect();
     }
     s_saved_station_config_valid = false;

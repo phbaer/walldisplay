@@ -96,6 +96,7 @@ class PageConfigurationTests(unittest.TestCase):
         self.assertEqual(data["schema_version"], 2)
         self.assertEqual(data["grid1_label"], "Keep me")
         self.assertFalse(data["screenshots_enabled"])
+        self.assertIs(data["update_previews"], False)
         self.assertEqual(migrate_configuration(data), data)
         with self.assertRaises(vol.Invalid):
             migrate_configuration({"panel_topic": "panel/test", "schema_version": 99})
@@ -105,7 +106,7 @@ class PageConfigurationTests(unittest.TestCase):
                        {"page1": "buttons", "default_page": "weather"}, {"page1": "camera"},
                        {"weather_title": "é" * 25}, {"grid1_label": "é" * 49},
                        {"grid1_state_entity": "sensor.temperature"}, {"surprise": True},
-                       {"panel_topic": "panel/#"}, {"update_api_url": "http://git.example/releases"},
+                       {"panel_topic": "panel/#"}, {"update_api_url": "http://git.example/releases"}, {"update_previews": "sometimes"},
                        {"panel_name": "\x01bad"}, {"panel_name": "!" * 65}):
             with self.subTest(change=change), self.assertRaises((ValueError, vol.Invalid)):
                 _complete_config({"panel_topic": "panel/test", **change})
@@ -158,6 +159,23 @@ class PageFlowTests(unittest.IsolatedAsyncioTestCase):
         result = await flow.async_step_updates()
         self.assertEqual(result["type"], "form")
         self.assertEqual(convert(result["data_schema"])[0]["type"], "string")
+        self.assertEqual(convert(result["data_schema"])[1]["type"], "boolean")
+
+    async def test_updates_step_saves_the_preview_choice(self):
+        from unittest.mock import AsyncMock, patch
+
+        flow = WallDisplayConfigFlow()
+        flow._data = {"panel_topic": "panel/test"}
+        with patch.object(flow, "async_save_part", AsyncMock()):
+            await flow.async_step_updates({"update_api_url": "", "update_previews": True})
+            self.assertIs(flow._data["update_previews"], True)
+            await flow.async_step_updates({"update_api_url": ""})
+            self.assertIs(flow._data["update_previews"], False)
+        # A rejected URL keeps what was entered and saves nothing.
+        result = await flow.async_step_updates({"update_api_url": "http://x", "update_previews": True})
+        defaults = {str(key): key.default() for key in result["data_schema"].schema}
+        self.assertEqual(defaults, {"update_api_url": "http://x", "update_previews": True})
+        self.assertIs(flow._data["update_previews"], False)
 
     async def test_expanded_blueprint_automation_schema(self):
         from homeassistant.core import HomeAssistant

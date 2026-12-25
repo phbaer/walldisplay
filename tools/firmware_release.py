@@ -38,10 +38,21 @@ def select(tag=''):
             'prerelease': str(bool(tag and '-' in tag)).lower()}
 
 
+def embedded_version(image):
+    """Read the version from the ESP-IDF application description of an image."""
+    description = image.read_bytes()[32:80]
+    if len(description) != 48 or description[:4] != bytes.fromhex('3254cdab'):
+        raise ValueError(f'{image} has no application description')
+    return description[16:].split(b'\0', 1)[0].decode('ascii')
+
+
 def package(version, server, repo, build=Path('build'), dist=Path('dist'), source_sha=None):
     # Never mix artifacts from different builds or accidentally publish stale files.
-    dist.mkdir(exist_ok=False)
     image = build / 'walldisplay.bin'
+    if version.startswith('v') and embedded_version(image) != version.removeprefix('v'):
+        # Panels compare this version and would refuse the update.
+        raise ValueError(f'The image reports version {embedded_version(image)}, not {version}')
+    dist.mkdir(exist_ok=False)
     name = f'walldisplay-{version}'
     shutil.copyfile(image, dist / f'{name}.bin')
     factory = dist / f'{name}-factory.bin'

@@ -25,6 +25,11 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude \
     src/security_policy.c tests/test_security_policy.c -o "$test_binary"
 "$test_binary"
 cc -std=c11 -Wall -Wextra -Werror -Iinclude \
+    -Imanaged_components/espressif__cjson/cJSON \
+    src/ota_request.c src/security_policy.c managed_components/espressif__cjson/cJSON/cJSON.c \
+    tests/test_ota_request.c -lm -o "$test_binary"
+"$test_binary"
+cc -std=c11 -Wall -Wextra -Werror -Iinclude \
     src/panel_topics.c tests/test_panel_topics.c -o "$test_binary"
 "$test_binary"
 cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Iinclude \

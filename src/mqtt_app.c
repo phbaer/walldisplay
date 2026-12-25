@@ -25,7 +25,7 @@ static void *s_connected_ctx;
 #define MQTT_TX_PAYLOAD_MAX_LEN 384
 #define MQTT_TX_QUEUE_DEPTH 12
 
-typedef struct { char topic[MQTT_TX_TOPIC_MAX_LEN]; char payload[MQTT_TX_PAYLOAD_MAX_LEN]; bool retain; } mqtt_tx_request_t;
+typedef struct { char topic[MQTT_TX_TOPIC_MAX_LEN]; char payload[MQTT_TX_PAYLOAD_MAX_LEN]; bool retain; void (*job)(void); } mqtt_tx_request_t;
 
 static mqtt_receive_t s_rx;
 static char s_availability_topic[APP_TOPIC_MAX_LEN + 16];
@@ -37,8 +37,10 @@ static void mqtt_tx_task(void *arg) {
     (void)arg;
     mqtt_tx_request_t request;
     while (true) {
-        if (xQueueReceive(s_tx_queue, &request, portMAX_DELAY) == pdTRUE &&
-            mqtt_app_publish(request.topic, request.payload, request.retain) != ESP_OK) {
+        if (xQueueReceive(s_tx_queue, &request, portMAX_DELAY) != pdTRUE) continue;
+        if (request.job != NULL) {
+            request.job();
+        } else if (mqtt_app_publish(request.topic, request.payload, request.retain) != ESP_OK) {
             ESP_LOGW(TAG, "Dropping queued MQTT publish to %s", request.topic);
         }
     }
@@ -73,6 +75,10 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             if (event->topic_len < 0 || event->data_len < 0 || event->current_data_offset < 0 || event->total_data_len < 0) {
                 s_rx.active = false;
                 break;
+            }
+            if (event->current_data_offset == 0 && event->total_data_len >= MQTT_RX_PAYLOAD_SIZE) {
+                ESP_LOGW(TAG, "Ignoring a %d-byte message on %.*s; the limit is %d", event->total_data_len,
+                         event->topic_len, event->topic, MQTT_RX_PAYLOAD_SIZE - 1);
             }
             if (mqtt_receive_feed(&s_rx, event->topic, event->topic_len, event->data, event->data_len,
                                   event->current_data_offset, event->total_data_len, event->retain) && s_message_cb) {
@@ -111,7 +117,7 @@ esp_err_t mqtt_app_start(mqtt_connected_cb_t on_connected, mqtt_disconnected_cb_
         return ESP_FAIL;
     }
     s_tx_queue = xQueueCreate(MQTT_TX_QUEUE_DEPTH, sizeof(mqtt_tx_request_t));
-    if (s_tx_queue == NULL || xTaskCreate(mqtt_tx_task, "mqtt_tx", 3072, NULL, 5, NULL) != pdPASS) {
+    if (s_tx_queue == NULL || xTaskCreate(mqtt_tx_task, "mqtt_tx", 4096, NULL, 5, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
 
@@ -143,6 +149,13 @@ esp_err_t mqtt_app_publish(const char *topic, const char *payload, bool retain) 
     }
 
     return ESP_OK;
+}
+
+esp_err_t mqtt_app_run(void (*job)(void)) {
+    if (job == NULL) return ESP_ERR_INVALID_ARG;
+    if (s_tx_queue == NULL) return ESP_ERR_INVALID_STATE;
+    const mqtt_tx_request_t request = {.job = job};
+    return xQueueSend(s_tx_queue, &request, 0) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
 esp_err_t mqtt_app_publish_async(const char *topic, const char *payload, bool retain) {

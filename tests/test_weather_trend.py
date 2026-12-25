@@ -111,7 +111,7 @@ class TrendForecastTests(unittest.TestCase):
         self.assertEqual(_trend_forecast(items, NOW), (expected, rain, pressure))
         rendered = render_blueprint(hourly(24), hourly_forecast={"weather.home": {"forecast": items}})
         self.assertEqual(rendered["trend_forecast"], expected)
-        self.assertEqual(rendered["rain_forecast"], rain)
+        self.assertEqual(rendered["rain_forecast"], [round(value, 2) for value in rain])
         self.assertEqual(rendered["rain_forecast_unit"], "mm")
 
     def test_skips_entries_without_a_temperature(self):

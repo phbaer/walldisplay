@@ -15,6 +15,7 @@
 #include "walldisplay/wifi_manager.h"
 
 #include "cJSON.h"
+#include "esp_check.h"
 #include "esp_err.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -426,6 +427,17 @@ static void on_mqtt_message(const char *topic, const char *payload, bool retaine
     else ESP_LOGD(TAG, "Ignoring unhandled topic: %s", suffix);
 }
 
+/* Without this, an NVS partition that is full or was written by a newer
+ * ESP-IDF would restart the panel forever. Erasing it loses the saved settings,
+ * but the panel then opens its setup access point instead. */
+static esp_err_t storage_init(void) {
+    const esp_err_t err = nvs_flash_init();
+    if (err != ESP_ERR_NVS_NO_FREE_PAGES && err != ESP_ERR_NVS_NEW_VERSION_FOUND) return err;
+    ESP_LOGE(TAG, "Settings storage is unusable (%s); erasing it", esp_err_to_name(err));
+    ESP_RETURN_ON_ERROR(nvs_flash_erase(), TAG, "settings storage erase failed");
+    return nvs_flash_init();
+}
+
 static void network_start_task(void *arg) {
     (void)arg;
     /* Router advertisements and Wi-Fi may arrive after the bounded boot wait.
@@ -445,14 +457,14 @@ void app_main(void) {
     display_board_handle_t board = {0};
     esp_err_t err;
 
-    ESP_ERROR_CHECK(nvs_flash_init());
+    ESP_ERROR_CHECK(storage_init());
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     ESP_ERROR_CHECK(network_client_init());
     ESP_ERROR_CHECK(app_config_init());
     ESP_ERROR_CHECK(media_artwork_init());
     ESP_ERROR_CHECK(ota_manager_init(publish_runtime_topic));
-    ESP_ERROR_CHECK(device_info_init(publish_runtime_topic));
+    ESP_ERROR_CHECK(device_info_init(publish_runtime_topic, mqtt_app_run));
 
     ESP_LOGI(TAG, "Starting %s (%s, build %s)", APP_DEVICE_NAME, APP_FW_VERSION, APP_BUILD_ID);
 

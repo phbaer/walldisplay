@@ -23,6 +23,7 @@
 
 static const char *TAG = "device_info";
 static device_info_publish_cb_t s_publish_cb;
+static device_info_defer_cb_t s_defer_cb;
 static esp_timer_handle_t s_refresh_timer;
 static char s_blueprint_version[BLUEPRINT_VERSION_MAX_LEN] = "unknown";
 static char s_blueprint_contract_version[CONTRACT_VERSION_MAX_LEN] = "unknown";
@@ -155,20 +156,30 @@ void device_info_log_memory(void) {
              heap_caps_get_largest_free_block(caps | MALLOC_CAP_DMA));
 }
 
-static void device_info_timer_cb(void *arg) {
-    (void) arg;
-    device_info_log_memory();
+static void publish_job(void) {
     esp_err_t err = device_info_publish();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Device information publish failed: %s", esp_err_to_name(err));
     }
 }
 
-esp_err_t device_info_init(device_info_publish_cb_t publish_cb) {
-    if (publish_cb == NULL) {
+/* Publishing waits while the MQTT client reconnects. The timer task also runs
+ * dimming and the OTA rollback check, so another task has to do the waiting. */
+static void device_info_timer_cb(void *arg) {
+    (void) arg;
+    device_info_log_memory();
+    const esp_err_t err = s_defer_cb(publish_job);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(TAG, "Device information publish skipped: %s", esp_err_to_name(err));
+    }
+}
+
+esp_err_t device_info_init(device_info_publish_cb_t publish_cb, device_info_defer_cb_t defer_cb) {
+    if (publish_cb == NULL || defer_cb == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
     s_publish_cb = publish_cb;
+    s_defer_cb = defer_cb;
     const esp_timer_create_args_t timer_args = {
         .callback = device_info_timer_cb,
         .name = "device_info",

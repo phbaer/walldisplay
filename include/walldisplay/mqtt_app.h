@@ -17,3 +17,5 @@ esp_mqtt_client_handle_t mqtt_app_client(void);
 esp_err_t mqtt_app_publish(const char *topic, const char *payload, bool retain);
 /* Safe to call from LVGL event callbacks; publishing happens in a worker task. */
 esp_err_t mqtt_app_publish_async(const char *topic, const char *payload, bool retain);
+/* Run job on that worker task, which may wait while the client reconnects. */
+esp_err_t mqtt_app_run(void (*job)(void));

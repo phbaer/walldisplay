@@ -22,6 +22,7 @@ from .const import (
     CONF_SCREEN_OFF_AFTER,
     CONF_TIME_FORMAT,
     CONF_UPDATE_API_URL,
+    CONF_UPDATE_PREVIEWS,
     CONF_WEATHER_ENTITY,
     CONF_TEMPERATURE_ENTITY,
     CONF_HUMIDITY_ENTITY,
@@ -145,8 +146,10 @@ class WallDisplayFlowSteps:
             except vol.Invalid:
                 errors[CONF_UPDATE_API_URL] = "invalid_update_api_url"
             else:
+                self._data[CONF_UPDATE_PREVIEWS] = user_input.get(CONF_UPDATE_PREVIEWS, False)
                 return await self.async_save_part()
-        return self.async_show_form(step_id="updates", data_schema=_updates_form_schema(self._data), errors=errors)
+        return self.async_show_form(step_id="updates", errors=errors,
+                                    data_schema=_updates_form_schema({**self._data, **(user_input or {})}))
 
     async def async_step_weather(self, user_input=None):
         if user_input is not None:

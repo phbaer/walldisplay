@@ -245,14 +245,15 @@ void network_family_result(network_family_t *state, const char *uri, bool connec
     }
     char key[72];
     network_family_id_t literal = NETWORK_FAMILY_UNKNOWN;
-    if (!parse_destination(uri, key, sizeof(key), &literal)) return;
+    /* A host too long to remember still gets its other family on the retry. */
+    const bool keyed = parse_destination(uri, key, sizeof(key), &literal);
     if (connected) {
         state->connected = true;
         state->failed = false;
-        memory_set(key, (network_family_id_t)state->current);
+        if (keyed) memory_set(key, (network_family_id_t)state->current);
     } else if (!state->connected) {
         state->failed = true;
-        memory_forget(key);
+        if (keyed) memory_forget(key);
     }
 }
 

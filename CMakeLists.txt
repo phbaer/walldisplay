@@ -43,6 +43,23 @@ if(DEFINED APP_FW_VERSION_OVERRIDE)
         message(FATAL_ERROR "APP_FW_VERSION_OVERRIDE must contain 1–32 ASCII version characters")
     endif()
     add_compile_definitions(APP_FW_VERSION=\"${APP_FW_VERSION_OVERRIDE}\")
+    set(APP_IMAGE_VERSION "${APP_FW_VERSION_OVERRIDE}")
+else()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS include/walldisplay/app_config.h)
+    file(STRINGS include/walldisplay/app_config.h APP_IMAGE_VERSION REGEX "^#define APP_FW_VERSION ")
+    if(NOT APP_IMAGE_VERSION MATCHES "\"([^\"]+)\"")
+        message(FATAL_ERROR "include/walldisplay/app_config.h does not define APP_FW_VERSION")
+    endif()
+    set(APP_IMAGE_VERSION "${CMAKE_MATCH_1}")
+endif()
+
+# The signed image description carries the same version, without the tag's "v".
+# A panel reads it from a downloaded image before switching to it. The field
+# holds 31 characters.
+string(REGEX REPLACE "^v" "" PROJECT_VER "${APP_IMAGE_VERSION}")
+string(LENGTH "${PROJECT_VER}" PROJECT_VER_LENGTH)
+if(PROJECT_VER_LENGTH GREATER 31)
+    message(FATAL_ERROR "The firmware version must fit in 31 characters without a leading v")
 endif()
 
 project(walldisplay)

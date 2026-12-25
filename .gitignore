@@ -54,4 +54,7 @@ docs/screenshots/*
 
 # Signed builds and private signing material
 /build-signed/
-*-signing-key.pem
+*.pem
+*.key
+/dist/
+/preview-input/

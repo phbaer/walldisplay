@@ -16,6 +16,10 @@ release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
 
+# Image and segment headers, then the start of an ESP-IDF application description.
+IMAGE = bytes(32) + bytes.fromhex('3254cdab') + bytes(12) + b'1.0.0-rc.1'.ljust(32, b'\0') + b'signed image'
+
+
 class FirmwareReleaseTests(unittest.TestCase):
     def test_tag_validation(self):
         for tag in ('v1.0.0', 'v1.0.0-rc.1', 'v1.2.0-beta.12', 'v0.0.1-alpha'):
@@ -42,7 +46,7 @@ class FirmwareReleaseTests(unittest.TestCase):
                 for filename in ('walldisplay.bin', 'bootloader/bootloader.bin', 'partition_table/partition-table.bin', 'ota_data_initial.bin'):
                     path = build / filename
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(b'final signed image')
+                    path.write_bytes(IMAGE)
                 Path('partitions.csv').write_text('example')
                 with patch.object(release, 'git', return_value='actual-tag-sha'):
                     with patch.object(release.subprocess, 'run') as merge:
@@ -56,8 +60,8 @@ class FirmwareReleaseTests(unittest.TestCase):
                         self.assertIn('merge-bin', merge.call_args_list[0].args[0])
                 metadata = json.loads(Path('dist/walldisplay-v1.0.0-rc.1.json').read_text())
                 self.assertEqual(metadata['build'], 'preview-commit')
-                self.assertEqual(metadata['sha256'], hashlib.sha256(b'final signed image').hexdigest())
-                self.assertEqual(metadata['size'], len(b'final signed image'))
+                self.assertEqual(metadata['sha256'], hashlib.sha256(IMAGE).hexdigest())
+                self.assertEqual(metadata['size'], len(IMAGE))
                 self.assertIn('/releases/download/v1.0.0-rc.1/', metadata['url'])
                 dev = json.loads(Path('dev-dist/walldisplay-dev-123-build-info.json').read_text())
                 self.assertNotIn('url', dev)
@@ -66,7 +70,11 @@ class FirmwareReleaseTests(unittest.TestCase):
                     self.assertEqual(len(archive.getnames()), 5)
                     self.assertIn('ota_data_initial.bin', archive.getnames())
                 with self.assertRaises(FileExistsError):
-                    release.package('v1.0.0', '', '')
+                    release.package('v1.0.0-rc.1', '', '')
+                # Panels refuse an image that reports another version.
+                with self.assertRaisesRegex(ValueError, '1.0.0-rc.1'):
+                    release.package('v1.0.0', '', '', dist=Path('other-dist'))
+                self.assertFalse(Path('other-dist').exists())
             finally:
                 os.chdir(old)
 

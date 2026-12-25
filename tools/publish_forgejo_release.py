@@ -2,6 +2,7 @@
 """Create or finish one immutable Forgejo firmware release."""
 import argparse
 import json
+import os
 import mimetypes
 import os
 from pathlib import Path
@@ -26,7 +27,8 @@ class Publisher:
                 payload = response.read()
                 return json.loads(payload) if payload else None
         except HTTPError as error:
-            if error.code == 404:
+            # Only a lookup may find nothing; a missing target of a write is a failure.
+            if error.code == 404 and method == 'GET':
                 return None
             detail = error.read().decode('utf-8', 'replace')
             raise RuntimeError(f'Forgejo API {method} {path} failed ({error.code}): {detail}') from error
@@ -67,7 +69,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--server', required=True)
     parser.add_argument('--repo', required=True)
-    parser.add_argument('--token', required=True)
     parser.add_argument('--tag', required=True)
     parser.add_argument('--title', required=True)
     parser.add_argument('--notes-file', type=Path, required=True)
@@ -75,7 +76,11 @@ def main():
     parser.add_argument('--target-commitish', help='Commit to create a new release tag from')
     parser.add_argument('--release-dir', type=Path, required=True)
     args = parser.parse_args()
-    publisher = Publisher(args.server, args.repo, args.token)
+    # Not an argument: command lines show up in process lists and error messages.
+    token = os.environ.get('RELEASE_TOKEN')
+    if not token:
+        raise SystemExit('RELEASE_TOKEN must be set')
+    publisher = Publisher(args.server, args.repo, token)
     release_id = publisher.release(args.tag, args.title, args.notes_file.read_text(),
                                    args.prerelease, args.target_commitish)
     for path in sorted(args.release_dir.iterdir()):

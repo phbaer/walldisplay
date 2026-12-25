@@ -24,8 +24,11 @@ def main() -> None:
     parser.add_argument("--pr-number", required=True, type=int)
     parser.add_argument("--server", required=True)
     parser.add_argument("--repo", required=True)
-    parser.add_argument("--token", required=True)
     args = parser.parse_args()
+    # The publisher started below reads it from the environment too.
+    token = os.environ.get("RELEASE_TOKEN")
+    if not token:
+        raise SystemExit("RELEASE_TOKEN must be set")
 
     if not re.fullmatch(r"[0-9a-f]{40}", args.source_sha):
         raise SystemExit("Source SHA must be a full lowercase commit hash")
@@ -105,7 +108,7 @@ def main() -> None:
 
     request = Request(
         f"{args.server.rstrip('/')}/api/v1/repos/{args.repo}/pulls/{args.pr_number}",
-        headers={"Authorization": f"Bearer {args.token}"},
+        headers={"Authorization": f"Bearer {token}"},
     )
     with urlopen(request, timeout=30) as response:
         pr = json.load(response)
@@ -122,7 +125,7 @@ def main() -> None:
     )
     publisher = [
         sys.executable, "tools/publish_forgejo_release.py",
-        "--server", args.server, "--repo", args.repo, "--token", args.token,
+        "--server", args.server, "--repo", args.repo,
         "--tag", tag, "--title", f"Wall Display PR #{args.pr_number} preview {tag}",
         "--notes-file", str(notes), "--release-dir", "dist",
         "--target-commitish", args.source_sha, "--prerelease",

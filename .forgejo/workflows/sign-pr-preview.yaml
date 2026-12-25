@@ -16,7 +16,7 @@ jobs:
     if: ${{ (forgejo.event.action == 'labeled' || forgejo.event.action == 'label_updated') && forgejo.event.label.name == 'firmware-preview' && contains(forgejo.event.pull_request.labels.*.name, 'firmware-preview') && forgejo.event.pull_request.head.repo.full_name == forgejo.repository }}
     runs-on: node
     container:
-      image: espressif/idf:v6.1.1
+      image: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
     defaults:
       run:
         shell: bash
@@ -25,7 +25,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends nodejs
-      - uses: https://data.forgejo.org/actions/checkout@v7
+      - uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ forgejo.event.pull_request.base.sha }}
           fetch-depth: 1
@@ -59,8 +59,7 @@ jobs:
             --source-sha "$SOURCE_SHA" \
             --pr-number "$PR_NUMBER" \
             --server "$SERVER" \
-            --repo "$REPOSITORY" \
-            --token "$RELEASE_TOKEN"
+            --repo "$REPOSITORY"
 
   cleanup:
     if: ${{ forgejo.event.action == 'closed' }}
@@ -71,7 +70,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends python3 ca-certificates
-      - uses: https://data.forgejo.org/actions/checkout@v7
+      - uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ forgejo.event.pull_request.base.ref }}
           persist-credentials: false

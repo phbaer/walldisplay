@@ -22,6 +22,16 @@ def async_find_panel_device(hass, identifiers):
     return next(iter(found.values())) if len(found) == 1 else None
 
 
+def _owners(device):
+    """Return the config entries of a device.
+
+    Newer Home Assistant versions give a device one entry; reading the set
+    there is deprecated and stops working in 2027.10.
+    """
+    owner = getattr(device, "config_entry_id", None)
+    return {owner} if owner is not None else device.config_entries
+
+
 def async_setup_device_link(hass, entry) -> None:
     """Migrate on setup and when discovery/entities arrive, preserving the MQTT UUID."""
     devices = dr.async_get(hass)
@@ -45,7 +55,7 @@ def async_setup_device_link(hass, entry) -> None:
             if er.async_entries_for_device(entities, device.id, include_disabled_entities=True):
                 continue
             # Never remove a device owned by another integration or a parent of other devices.
-            if device.config_entries != {entry.entry_id} or any(
+            if _owners(device) != {entry.entry_id} or any(
                 child.via_device_id == device.id
                 for config in hass.config_entries.async_entries()
                 for child in dr.async_entries_for_config_entry(devices, config.entry_id)

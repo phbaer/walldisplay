@@ -9,7 +9,7 @@ blueprint:
     Firmware discovery exposes all canonical MQTT controls and diagnostic payloads on the panel device;
     this automation restores its configured inputs on synchronization after manual device edits.
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2025.6.0  # recorder.get_statistics
   domain: automation
   source_url: https://example.invalid/walldisplay/blueprint
   input:
@@ -141,6 +141,11 @@ blueprint:
           description: "Optional."
           default: ""
           selector: {"entity": {"domain": "media_player"}}
+        home_assistant_url:
+          name: "Home Assistant URL for cover art"
+          description: "Optional. The address panels use to reach Home Assistant, for example http://homeassistant.local:8123. Players that serve covers through Home Assistant need it; without it their covers are not shown."
+          default: ""
+          selector: {"text": {"type": "url"}}
         media_power_switch:
           name: "Media power switch"
           description: "Optional. A switch that powers the player or its amplifier; the media page shows a power button for it."
@@ -659,6 +664,7 @@ variables:
   rainfall_entity: !input rainfall_entity
   irradiance_entity: !input irradiance_entity
   media_entity: !input media_entity
+  home_assistant_url: !input home_assistant_url
   media_power_switch: !input media_power_switch
   dim_after: !input dim_after
   screen_off_after: !input screen_off_after
@@ -1329,13 +1335,14 @@ actions:
         sequence:
           - action: weather.get_forecasts
             target:
-              entity_id: !input weather_entity
+              entity_id: "{{ weather_entity }}"
             data:
               type: daily
             response_variable: daily_forecast
+            continue_on_error: true
           - action: weather.get_forecasts
             target:
-              entity_id: !input weather_entity
+              entity_id: "{{ weather_entity }}"
             data:
               type: hourly
             response_variable: hourly_forecast
@@ -1382,7 +1389,7 @@ actions:
               payload: >-
                 {% set condition = states(weather_entity) %}
                 {% set temp = (states(temperature_entity) if temperature_entity | length > 0 else state_attr(weather_entity, 'temperature')) | float(none) %}
-                {% set forecast = daily_forecast[weather_entity]['forecast'] | default([], true) %}
+                {% set forecast = (daily_forecast | default({}, true)).get(weather_entity, {}).get('forecast', []) %}
                 {% set trend_entity = temperature_entity if temperature_entity | length > 0 else weather_entity %}
                 {% set history = (temperature_history | default({}, true)).get('statistics', {}).get(trend_entity, []) %}
                 {% set humidity = states(humidity_entity) if humidity_entity | length > 0 else state_attr(weather_entity, 'humidity') %}
@@ -1400,12 +1407,12 @@ actions:
                 {% set ns = namespace(days=[], trend=[], starts=[], day_start=none, ahead=[], rain=[], past=[], hour_rain=0, pressure_past=[], pressure_ahead=[], hour_pressure=none, pressure_known=false, pressure_shifted=[], pressure_first=none) %}
                 {% for item in history %}
                   {% if item.mean is number %}
-                    {% set ns.trend = ns.trend + [item.mean] %}
+                    {% set ns.trend = ns.trend + [item.mean | round(2)] %}
                     {% set ns.starts = ns.starts + [as_timestamp(item.start, 0)] %}
                   {% endif %}
                 {% endfor %}
                 {% if temp is number and (ns.trend | count == 0 or ns.trend[-1] != temp) %}
-                  {% set ns.trend = ns.trend + [temp] %}
+                  {% set ns.trend = ns.trend + [temp | round(2)] %}
                   {% set ns.starts = ns.starts + [as_timestamp(now())] %}
                 {% endif %}
                 {% set starts = ns.starts[-25:] %}
@@ -1419,12 +1426,12 @@ actions:
                   {% set ns.hour_rain = 0 %}
                   {% for item in rain_stats if as_timestamp(item.start, 0) == start %}
                     {% set value = item.change if item.change is number else item.mean %}
-                    {% set ns.hour_rain = [value | float(0), 0] | max %}
+                    {% set ns.hour_rain = [value | float(0), 0] | max | round(2) %}
                   {% endfor %}
                   {% set ns.past = ns.past + [ns.hour_rain] %}
                   {% set ns.hour_pressure = none %}
                   {% for item in pressure_stats if item.mean is number and as_timestamp(item.start, 0) == start %}
-                    {% set ns.hour_pressure = item.mean %}
+                    {% set ns.hour_pressure = item.mean | round(2) %}
                     {% set ns.pressure_known = true %}
                   {% endfor %}
                   {% set ns.pressure_past = ns.pressure_past + [ns.hour_pressure] %}
@@ -1435,9 +1442,9 @@ actions:
                 {% set now_ts = as_timestamp(now()) %}
                 {% for item in hourly %}
                   {% if ns.ahead | count < 12 and item.temperature is number and as_timestamp(item.datetime, 0) > now_ts %}
-                    {% set ns.ahead = ns.ahead + [item.temperature] %}
-                    {% set ns.rain = ns.rain + [[item.precipitation, 0] | max if item.precipitation is number else 0] %}
-                    {% set ns.pressure_ahead = ns.pressure_ahead + [item.pressure if item.pressure is number else none] %}
+                    {% set ns.ahead = ns.ahead + [item.temperature | round(2)] %}
+                    {% set ns.rain = ns.rain + [([item.precipitation, 0] | max | round(2)) if item.precipitation is number else 0] %}
+                    {% set ns.pressure_ahead = ns.pressure_ahead + [(item.pressure | round(2)) if item.pressure is number else none] %}
                   {% endif %}
                 {% endfor %}
                 {# Forecasts give sea-level pressure, a station sensor its own; continue from the current value. #}
@@ -1448,7 +1455,7 @@ actions:
                 {% endfor %}
                 {% for item in forecast[1:4] %}
                   {% set ns.days = ns.days + [{
-                    'day': as_datetime(item.datetime).strftime('%a'),
+                    'day': as_local(as_datetime(item.datetime)).strftime('%a'),
                     'condition': item.condition,
                     'high': item.temperature,
                     'low': item.templow | default(item.temperature, true)
@@ -1490,20 +1497,21 @@ actions:
                 {% set title = state_attr(media_entity, 'media_title') %}
                 {% set artist = state_attr(media_entity, 'media_artist') %}
                 {% set artwork_url = state_attr(media_entity, 'entity_picture') | default(state_attr(media_entity, 'media_image_url') | default('', true), true) %}
-                {% set home_assistant_url = config.internal_url | default(config.external_url | default('', true), true) | regex_replace('/$', '') %}
+                {% set base_url = home_assistant_url | trim | regex_replace('/+$', '') %}
+                {# The panel's receive buffer holds 2047 bytes; keep every field well below it. #}
                 {{ {
                   'state': state,
-                  'title': title if title else ('Media idle' if state in ['off', 'idle', 'standby'] else state | title),
-                  'artist': artist if artist else '',
-                  'album': state_attr(media_entity, 'media_album_name') | default('', true),
-                  'source': state_attr(media_entity, 'source') | default('', true),
+                  'title': (title | string)[:80] if title else ('Media idle' if state in ['off', 'idle', 'standby'] else state | title),
+                  'artist': (artist | string)[:80] if artist else '',
+                  'album': (state_attr(media_entity, 'media_album_name') | default('', true) | string)[:80],
+                  'source': (state_attr(media_entity, 'source') | default('', true) | string)[:40],
                   'volume_level': state_attr(media_entity, 'volume_level'),
                   'artwork_url': (
                     artwork_url
-                    if artwork_url.startswith(('http://', 'https://'))
+                    if artwork_url.startswith(('http://', 'https://')) and artwork_url | length <= 383
                     else (
-                      home_assistant_url ~ artwork_url
-                      if artwork_url.startswith('/') else ''
+                      base_url ~ artwork_url
+                      if artwork_url.startswith('/') and base_url else ''
                     )
                   )
                 } | tojson }}
@@ -1714,7 +1722,8 @@ actions:
       - conditions: >-
           {{ trigger.id not in [
             'startup', 'automation_reload', 'panel_online', 'panel_sync', 'clock', 'panel_refresh',
-            'weather', 'weather_refresh', 'media', 'media_browse', 'media_play', 'chip1', 'chip2', 'chip3', 'chip4',
+            'weather', 'weather_refresh', 'media', 'media_browse', 'media_play', 'media_power_state',
+            'media_previous', 'media_play_pause', 'media_next', 'media_power_off', 'media_volume_down', 'media_volume_up', 'media_volume', 'chip1', 'chip2', 'chip3', 'chip4',
             'btn1_press', 'btn2_press', 'btn3_press', 'btn4_press', 'btn5_press',
             'grid1_press', 'grid1_state', 'grid2_press', 'grid2_state', 'grid3_press', 'grid3_state', 'grid4_press', 'grid4_state', 'grid5_press', 'grid5_state', 'grid6_press', 'grid6_state',
             'button1_state', 'button2_state', 'button3_state', 'button4_state', 'button5_state'
@@ -1782,10 +1791,10 @@ actions:
                    and 0 <= (browse_request.get('offset', 0) | int(-1)) <= 10000
                    and (browse_request.get('media_content_type') is none
                      or (browse_request.get('media_content_type') is string
-                       and browse_request.get('media_content_type') | length <= 64))
+                       and browse_request.get('media_content_type').encode() | length <= 64))
                    and (browse_request.get('media_content_id') is none
                      or (browse_request.get('media_content_id') is string
-                       and browse_request.get('media_content_id') | length <= 256)) }}
+                       and browse_request.get('media_content_id').encode() | length <= 256)) }}
           - choose:
               - conditions: >-
                   {{ browse_valid and not (browse_request.get('media_content_type') == 'favorites'
@@ -1827,7 +1836,7 @@ actions:
                           {%- set item_type = item.get('media_content_type', '') if item is mapping else (item.media_content_type | default('')) -%}
                           {%- set item_id = item.get('media_content_id', '') if item is mapping else (item.media_content_id | default('')) -%}
                           {%- set item_class = item.get('media_class', '') if item is mapping else (item.media_class | default('')) -%}
-                          {%- if item_title is string and item_title and item_type is string and item_type and item_type | length <= 64 and item_id is string and item_id and item_id | length <= 256 and not (hide_favorites and item_type == 'favorites') -%}
+                          {%- if item_title is string and item_title and item_type is string and item_type and item_type.encode() | length <= 64 and item_id is string and item_id and item_id.encode() | length <= 256 and not (hide_favorites and item_type == 'favorites') -%}
                             {%- set candidate = {
                               'title': item_title[:79],
                               'media_content_type': item_type,
@@ -1861,7 +1870,7 @@ actions:
                             {%- set result.full = true -%}
                           {%- endif -%}
                         {%- endfor -%}
-                        {%- if tree is not mapping or 'children' not in tree -%}
+                        {%- if (tree is mapping and 'children' not in tree) or (tree is not mapping and tree.children is not defined) -%}
                           {{ {'title': 'Browse media', 'offset': 0, 'total': 0, 'items': [], 'error': 'Unable to browse this media player'} | tojson }}
                         {%- else -%}
                           {{ dict(header, items=result.items) | tojson }}
@@ -1881,9 +1890,11 @@ actions:
                         {% set response = favorites_root | default({}, true) %}
                         {% set tree = response.get(media_entity, response) if response is mapping else {} %}
                         {% set found = namespace(folder={}) %}
-                        {% for item in (tree.get('children', []) if tree is mapping else []) %}
-                          {% if not found.folder and item is mapping and item.get('media_content_type') == 'favorites' %}
-                            {% set found.folder = {'media_content_type': item.get('media_content_type'), 'media_content_id': item.get('media_content_id', '')} %}
+                        {% for item in (tree.get('children', []) if tree is mapping else (tree.children | default([], true))) %}
+                          {% set item_type = item.get('media_content_type') if item is mapping else (item.media_content_type | default('')) %}
+                          {% set item_id = item.get('media_content_id', '') if item is mapping else (item.media_content_id | default('')) %}
+                          {% if not found.folder and item_type == 'favorites' %}
+                            {% set found.folder = {'media_content_type': item_type, 'media_content_id': item_id} %}
                           {% endif %}
                         {% endfor %}
                         {{ found.folder }}
@@ -1918,16 +1929,18 @@ actions:
                   {{ media_entity | length > 0 and play_request is mapping
                      and play_request.get('media_content_type') is string
                      and play_request.get('media_content_type') | length > 0
-                     and play_request.get('media_content_type') | length <= 64
+                     and play_request.get('media_content_type').encode() | length <= 64
                      and play_request.get('media_content_id') is string
                      and play_request.get('media_content_id') | length > 0
-                     and play_request.get('media_content_id') | length <= 256 }}
+                     and play_request.get('media_content_id').encode() | length <= 256 }}
                 sequence:
                   - action: media_player.play_media
                     target: {entity_id: "{{ media_entity }}"}
-                    data:
-                      media_content_type: "{{ play_request.media_content_type }}"
-                      media_content_id: "{{ play_request.media_content_id }}"
+                    # One template for both: rendered on its own, an ID such as
+                    # "1.10" would become the number 1.1.
+                    data: >-
+                      {{ {'media_content_type': play_request.media_content_type,
+                          'media_content_id': play_request.media_content_id} }}
 
   - choose:
       - conditions: "{{ trigger.id == 'media_previous' }}"
@@ -1954,7 +1967,7 @@ actions:
         sequence:
           - action: media_player.volume_up
             target: {entity_id: "{{ media_entity }}"}
-      - conditions: "{{ trigger.id == 'media_volume' }}"
+      - conditions: "{{ trigger.id == 'media_volume' and trigger.payload | is_number }}"
         sequence:
           - action: media_player.volume_set
             target: {entity_id: "{{ media_entity }}"}

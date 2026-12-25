@@ -53,6 +53,7 @@ use_blueprint:
     rainfall_entity: ''
     irradiance_entity: ''
     media_entity: media_player.living_room
+    home_assistant_url: ""
     media_power_switch: ''
     dim_after: 300
     screen_off_after: 600

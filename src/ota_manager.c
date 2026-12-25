@@ -1,5 +1,7 @@
 #include "walldisplay/ota_manager.h"
+#include "walldisplay/app_config.h"
 #include "walldisplay/network_client.h"
+#include "walldisplay/ota_request.h"
 #include "walldisplay/display_board.h"
 #include "walldisplay/media_artwork.h"
 #include "walldisplay/mqtt_app.h"
@@ -7,6 +9,7 @@
 #include "walldisplay/ui.h"
 
 #include "cJSON.h"
+#include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -21,12 +24,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define OTA_URL_MAX_LEN 384
 #define OTA_MANIFEST_MAX_LEN 4096
 #define OTA_DOWNLOAD_BUFFER_LEN 4096
 #define OTA_DOWNLOAD_CHUNK_LEN 32768
 #define OTA_TASK_STACK_SIZE 8192
 #define OTA_TASK_PRIORITY 5
+#define OTA_DOWNGRADE_DETAIL "Firmware is older than the installed version; set allow_downgrade to install it"
 
 static const char *TAG = "ota_manager";
 static QueueHandle_t s_request_queue;
@@ -49,10 +52,6 @@ static void verification_timeout(void *arg) {
     esp_ota_mark_app_invalid_rollback_and_reboot();
 }
 
-
-typedef struct {
-    char manifest_url[OTA_URL_MAX_LEN];
-} ota_request_t;
 
 typedef struct {
     char firmware_url[OTA_URL_MAX_LEN];
@@ -167,8 +166,8 @@ static esp_err_t parse_manifest(const char *json, ota_manifest_t *manifest) {
 
 /* Keep this as a distinct frame so the OTA stack guard can inspect the
  * direct download call path even in performance-optimized builds. */
-static __attribute__((noinline)) esp_err_t download_firmware(const ota_manifest_t *manifest) {
-    const esp_partition_t *partition = esp_ota_get_next_update_partition(NULL);
+static __attribute__((noinline)) esp_err_t download_firmware(const ota_manifest_t *manifest,
+                                                               const esp_partition_t *partition) {
     if (partition == NULL || manifest->size > partition->size) {
         return ESP_ERR_INVALID_SIZE;
     }
@@ -252,10 +251,22 @@ static __attribute__((noinline)) esp_err_t download_firmware(const ota_manifest_
     } else {
         esp_ota_abort(ota_handle);
     }
-    if (err == ESP_OK) {
-        err = esp_ota_set_boot_partition(partition);
-    }
     return err;
+}
+
+/* The manifest is not signed, but the version inside the image is. Images built
+ * before the version was embedded report "1" and count as older. */
+static __attribute__((noinline)) bool image_version_allowed(const esp_partition_t *partition) {
+    static esp_app_desc_t description;
+    const esp_err_t err = esp_ota_get_partition_description(partition, &description);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Unable to read the image version: %s", esp_err_to_name(err));
+        return false;
+    }
+    description.version[sizeof(description.version) - 1] = '\0';
+    if (firmware_version_allowed(APP_FW_VERSION, description.version)) return true;
+    ESP_LOGE(TAG, "Image version %s is older than %s", description.version, APP_FW_VERSION);
+    return false;
 }
 
 static void ota_task(void *arg) {
@@ -290,6 +301,13 @@ static void ota_task(void *arg) {
             ESP_ERROR_CHECK_WITHOUT_ABORT(ui_hide_update_screen());
             continue;
         }
+        if (!request.allow_downgrade && !firmware_version_allowed(APP_FW_VERSION, manifest.version)) {
+            ESP_LOGE(TAG, "Manifest version %s is older than %s", manifest.version, APP_FW_VERSION);
+            ESP_ERROR_CHECK_WITHOUT_ABORT(mqtt_app_restart());
+            publish_status("error", OTA_DOWNGRADE_DETAIL, manifest.version);
+            ESP_ERROR_CHECK_WITHOUT_ABORT(ui_hide_update_screen());
+            continue;
+        }
 
         publish_status("installing", "Downloading firmware", manifest.version);
         /* Flash writes temporarily contend with the RGB DMA path for cache and
@@ -297,13 +315,18 @@ static void ota_task(void *arg) {
          * while reducing that contention; the board falls back to a dark
          * transfer if its RGB driver cannot change PCLK. */
         ESP_ERROR_CHECK_WITHOUT_ABORT(display_board_enter_ota());
-        err = download_firmware(&manifest);
+        const esp_partition_t *partition = esp_ota_get_next_update_partition(NULL);
+        err = download_firmware(&manifest, partition);
+        const bool refused = err == ESP_OK && !request.allow_downgrade && !image_version_allowed(partition);
+        if (refused) err = ESP_ERR_INVALID_VERSION;
+        if (err == ESP_OK) err = esp_ota_set_boot_partition(partition);
         ESP_LOGI(TAG, "OTA stack minimum free: %u bytes", (unsigned)uxTaskGetStackHighWaterMark(NULL));
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Firmware update failed: %s", esp_err_to_name(err));
             ESP_ERROR_CHECK_WITHOUT_ABORT(display_board_exit_ota());
             ESP_ERROR_CHECK_WITHOUT_ABORT(mqtt_app_restart());
-            publish_status("error", "Firmware download or verification failed", manifest.version);
+            publish_status("error", refused ? OTA_DOWNGRADE_DETAIL : "Firmware download or verification failed",
+                           manifest.version);
             ESP_ERROR_CHECK_WITHOUT_ABORT(ui_hide_update_screen());
             continue;
         }
@@ -341,19 +364,21 @@ esp_err_t ota_manager_init(ota_status_publish_cb_t publish_cb) {
     return ESP_OK;
 }
 
-esp_err_t ota_manager_request(const char *manifest_url) {
+esp_err_t ota_manager_request(const char *payload) {
     if (!signed_updates_enabled()) {
         publish_status("error", "OTA requires a signed-app verification build", NULL);
         return ESP_ERR_NOT_SUPPORTED;
     }
-    if (s_request_queue == NULL || !update_manifest_url_valid(manifest_url) || strlen(manifest_url) >= OTA_URL_MAX_LEN) {
-        /* A bare scheme or a truncated paste is a request error, not a download
-         * failure; say so, so the panel does not look stuck. */
-        publish_status("error", "Update request has no complete manifest URL", NULL);
+    ota_request_t request;
+    const char *error = ota_request_parse(payload, &request);
+    if (error != NULL) {
+        publish_status("error", error, NULL);
         return ESP_ERR_INVALID_ARG;
     }
-    ota_request_t request = {0};
-    strlcpy(request.manifest_url, manifest_url, sizeof(request.manifest_url));
+    if (s_request_queue == NULL) {
+        publish_status("error", "Updates are not available; restart the panel", NULL);
+        return ESP_ERR_INVALID_STATE;
+    }
     if (xQueueSend(s_request_queue, &request, 0) != pdTRUE) {
         publish_status("error", "An update is already in progress", NULL);
         return ESP_ERR_INVALID_STATE;

@@ -45,11 +45,56 @@ class WifiPortalContractTests(unittest.TestCase):
 
     def test_stored_mqtt_password_requires_unchanged_trust(self):
         post = _handler("portal_post")
-        self.assertIn("if (!has_mqtt_password && same_broker_trust)", post)
-        trust = post[post.index("const bool same_broker_trust"):post.index("if (!has_password")]
+        self.assertIn("if (mqtt_password[0] == '\\0' && same_broker_trust)", post)
+        trust = post[post.index("const bool same_broker_trust"):post.index("if (password[0] ==")]
         for term in ("same_wifi", "current->mqtt_uri", "current->mqtt_username",
                      "current->mqtt_ca_certificate", "current->mqtt_require_tls"):
             self.assertIn(term, trust)
+
+    def test_blank_passwords_keep_the_saved_ones(self):
+        """Browsers submit an untouched password field as an empty value."""
+        self.assertIn("if (password[0] == '\\0' && same_wifi)", _handler("portal_post"))
+
+    def test_full_length_credentials_reach_the_driver(self):
+        self.assertNotIn("sta.ssid) - 1", WIFI)
+        self.assertNotIn("sta.password) - 1", WIFI)
+
+    def test_setup_dns_listens_only_on_the_ap(self):
+        self.assertNotIn("INADDR_ANY", SOURCE)
+
+    def test_only_the_portal_itself_may_change_settings(self):
+        for handler in ("portal_post", "portal_reset"):
+            self.assertIn("if (!portal_origin_allowed(req)) return portal_foreign_origin(req);", _handler(handler))
+        defines = "".join(line + "\n" for line in SOURCE.splitlines() if line.startswith("#define PORTAL_"))
+        harness = r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <string.h>
+#define ESP_OK 0
+typedef struct { const char *origin; } httpd_req_t;
+static size_t httpd_req_get_hdr_value_len(httpd_req_t *req, const char *name) {
+    assert(strcmp(name, "Origin") == 0); return req->origin ? strlen(req->origin) : 0;
+}
+static int httpd_req_get_hdr_value_str(httpd_req_t *req, const char *name, char *value, size_t size) {
+    assert(strcmp(name, "Origin") == 0 && strlen(req->origin) < size); strcpy(value, req->origin); return ESP_OK;
+}
+''' + defines + _function("static bool portal_origin_allowed(") + r'''
+int main(void) {
+    assert(portal_origin_allowed(&(httpd_req_t){NULL}));
+    assert(portal_origin_allowed(&(httpd_req_t){"http://192.168.4.1"}));
+    const char *foreign[] = {"null", "http://evil.example", "https://192.168.4.1", "http://192.168.4.10",
+                             "http://192.168.4.1:8080", "http://192.168.4.1.evil.example"};
+    for (size_t i = 0; i < sizeof(foreign) / sizeof(foreign[0]); ++i)
+        assert(!portal_origin_allowed(&(httpd_req_t){foreign[i]}));
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            code = Path(directory) / "origin.c"
+            code.write_text(harness)
+            executable = Path(directory) / "origin"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", str(code), "-o", str(executable)], check=True)
+            subprocess.run([str(executable)], check=True)
 
     def test_password_escaping_and_form_fields(self):
         """Compile the portal's pure helpers and exercise them on the host."""

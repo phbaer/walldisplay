@@ -6,6 +6,8 @@ weather_entity: weather.home
 media_entity: media_player.living_room
 # HTTPS Forgejo-compatible release API; empty disables update checks.
 update_api_url: https://git.baer.one/api/v1/repos/phbaer/walldisplay/releases?limit=20
+# Also offer signed test builds of unreleased pull requests.
+update_previews: false
 page1: weather
 page2: media
 page3: buttons

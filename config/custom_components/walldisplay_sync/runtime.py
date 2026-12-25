@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
 from homeassistant.components import mqtt
 from homeassistant.core import HomeAssistant
+
+# An accepted request answers within seconds and an install takes a few minutes.
+# After this long without a report, the panel was offline, or it restarted into
+# its previous firmware, and the next request must not be refused.
+UPDATE_REPORT_TIMEOUT_S = 15 * 60
 
 # Resolves the newest signed release newer than the panel, or None when the
 # panel is current. Raises HomeAssistantError when the answer is unknown.
@@ -21,9 +27,10 @@ async def async_publish_update(hass: HomeAssistant, runtime: Any, topic: str, ma
     installing. Returns False when a request is already running.
     """
     async with runtime.update_lock:
-        if runtime.update_running:
+        if runtime.update_running and time.monotonic() - runtime.update_seen < UPDATE_REPORT_TIMEOUT_S:
             return False
         runtime.update_running = True
+        runtime.update_seen = time.monotonic()
         runtime.update_target = version
     try:
         await mqtt.async_publish(hass, f"{topic}/cmd/update", manifest_url, 1, False)
@@ -51,6 +58,7 @@ class WallDisplayRuntime:
     update_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     update_running: bool = False
     update_target: str = ""
+    update_seen: float = 0.0  # Monotonic time of the last request or progress report.
     platforms: list[Any] = field(default_factory=list)
     find_update: FindUpdate | None = None
 

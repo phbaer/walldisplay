@@ -62,10 +62,12 @@
         "title": "Firmware updates",
         "description": "Where Home Assistant looks for new panel firmware.",
         "data": {
-          "update_api_url": "Release API URL"
+          "update_api_url": "Release API URL",
+          "update_previews": "Offer pull request previews"
         },
         "data_description": {
-          "update_api_url": "An HTTPS Forgejo-compatible releases API. Keep the default to follow the WallDisplay releases; leave it empty to turn update checks off."
+          "update_api_url": "An HTTPS Forgejo-compatible releases API. Keep the default to follow the WallDisplay releases; leave it empty to turn update checks off.",
+          "update_previews": "Off by default. Also offers signed test builds of changes that are not released yet. Release candidates are offered either way."
         }
       },
       "display": {
@@ -494,10 +496,12 @@
         "title": "Firmware updates",
         "description": "Where Home Assistant looks for new panel firmware.",
         "data": {
-          "update_api_url": "Release API URL"
+          "update_api_url": "Release API URL",
+          "update_previews": "Offer pull request previews"
         },
         "data_description": {
-          "update_api_url": "An HTTPS Forgejo-compatible releases API. Keep the default to follow the WallDisplay releases; leave it empty to turn update checks off."
+          "update_api_url": "An HTTPS Forgejo-compatible releases API. Keep the default to follow the WallDisplay releases; leave it empty to turn update checks off.",
+          "update_previews": "Off by default. Also offers signed test builds of changes that are not released yet. Release candidates are offered either way."
         },
         "submit": "Save"
       },

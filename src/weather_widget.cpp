@@ -212,7 +212,12 @@ float rain_full_ = UI_WEATHER_RAIN_FULL_MM;
         }
         if (0.0f > lo && 0.0f < lo + span) add_mark(0.0f, MARK_ZERO);
         if (step > 0.0f) {
-            for (float value = ceilf(low / step) * step; value < high; value += step) {
+            /* Counted, not accumulated: adding a step to a huge value may not
+             * change it, and the loop would never end. */
+            const float first = ceilf(low / step) * step;
+            for (int i = 0; i <= (int) room; ++i) {
+                const float value = first + (float) i * step;
+                if (value >= high) break;
                 if (value <= low || value == 0.0f) continue;
                 const int32_t y = y_of(value);
                 if (LV_ABS(y - y_of(high)) < UI_WEATHER_GUIDE_SPACING || LV_ABS(y - y_of(low)) < UI_WEATHER_GUIDE_SPACING) continue;

@@ -25,7 +25,7 @@ jobs:
     if: ${{ !((forgejo.event_name == 'push' && startsWith(forgejo.ref, 'refs/tags/v')) || (forgejo.event_name == 'workflow_dispatch' && inputs.release_tag != '')) }}
     runs-on: node
     container:
-      image: espressif/idf:v6.1.1
+      image: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
     defaults:
       run:
         shell: bash
@@ -34,7 +34,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends nodejs
-      - uses: https://data.forgejo.org/actions/checkout@v7
+      - uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -51,6 +51,9 @@ jobs:
           python tools/firmware_release.py select --tag "$tag" --output "$FORGEJO_OUTPUT"
       - name: Build and verify unsigned test firmware
         run: bash tools/ci_firmware.sh build
+      # After the firmware build, which downloads the components they compile.
+      - name: Run Python tests
+        run: bash tools/ci_python_tests.sh
       - name: Package firmware
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -60,7 +63,7 @@ jobs:
           source "${IDF_PATH:?}/export.sh"
           python tools/firmware_release.py package --version "$VERSION" --server "$SERVER" --repo "$REPOSITORY"
       - name: Upload build artifacts
-        uses: https://data.forgejo.org/actions/upload-artifact@v3
+        uses: https://data.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: firmware-${{ steps.release.outputs.version }}-${{ forgejo.run_id }}-${{ forgejo.run_attempt }}
           path: dist/*
@@ -71,7 +74,7 @@ jobs:
     if: ${{ forgejo.event_name == 'pull_request' && (forgejo.event.action == 'labeled' || forgejo.event.action == 'label_updated') && forgejo.event.label.name == 'firmware-preview' && contains(forgejo.event.pull_request.labels.*.name, 'firmware-preview') && forgejo.event.pull_request.head.repo.full_name == forgejo.repository }}
     runs-on: node
     container:
-      image: espressif/idf:v6.1.1
+      image: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
     defaults:
       run:
         shell: bash
@@ -110,7 +113,7 @@ jobs:
           with open(os.environ["FORGEJO_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"sha={sha}\n")
           PY
-      - uses: https://data.forgejo.org/actions/checkout@v7
+      - uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ steps.source.outputs.sha }}
           fetch-depth: 1
@@ -177,7 +180,7 @@ jobs:
               output.write("\n")
           PY
       - name: Upload unsigned preview inputs
-        uses: https://data.forgejo.org/actions/upload-artifact@v3
+        uses: https://data.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: ota-preview-input-${{ forgejo.run_id }}-${{ forgejo.run_attempt }}
           path: source/preview-input/*
@@ -191,7 +194,7 @@ jobs:
       group: firmware-release-${{ inputs.release_tag || forgejo.ref_name }}
       cancel-in-progress: false
     container:
-      image: espressif/idf:v6.1.1
+      image: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
     defaults:
       run:
         shell: bash
@@ -200,7 +203,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends nodejs
-      - uses: https://data.forgejo.org/actions/checkout@v7
+      - uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.release_tag || forgejo.ref }}
           fetch-depth: 0
@@ -262,7 +265,7 @@ jobs:
           /tmp/git-cliff-venv/bin/git-cliff --tag "$VERSION" --output dist/CHANGELOG.md
           /tmp/git-cliff-venv/bin/git-cliff --latest --strip all > release-notes.md
       - name: Upload build artifacts
-        uses: https://data.forgejo.org/actions/upload-artifact@v3
+        uses: https://data.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: firmware-${{ steps.release.outputs.version }}-${{ forgejo.run_id }}-${{ forgejo.run_attempt }}
           path: dist/*
@@ -276,7 +279,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
-          args=(python tools/publish_forgejo_release.py --server "$SERVER" --repo "$REPOSITORY" --token "$RELEASE_TOKEN" --tag "$VERSION" --title "Wall Display $VERSION" --notes-file release-notes.md --release-dir dist)
+          args=(python tools/publish_forgejo_release.py --server "$SERVER" --repo "$REPOSITORY" --tag "$VERSION" --title "Wall Display $VERSION" --notes-file release-notes.md --release-dir dist)
           if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
           "${args[@]}"
       - name: Publish stable changelog to Forgejo wiki

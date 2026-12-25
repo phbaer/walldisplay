@@ -1,5 +1,6 @@
 """Install Firmware Update button and the shared update request helper."""
 import asyncio
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -17,7 +18,7 @@ MANIFEST = "https://git.example/releases/download/v1.3.0/walldisplay-v1.3.0.json
 def _runtime(find_update=None):
     return SimpleNamespace(
         topic=TOPIC, identifier="wd_kitchen",
-        update_lock=asyncio.Lock(), update_running=False, update_target="",
+        update_lock=asyncio.Lock(), update_running=False, update_target="", update_seen=0.0,
         find_update=find_update,
     )
 
@@ -32,6 +33,15 @@ class PublishUpdateTests(unittest.TestCase):
             self.assertEqual(rt.update_target, "1.3.0")
             self.assertFalse(asyncio.run(runtime.async_publish_update(HASS, rt, TOPIC, MANIFEST, "1.3.0")))
             publish.assert_awaited_once()
+
+    def test_a_request_without_reports_does_not_block_forever(self):
+        """The panel was offline, or restarted into its previous firmware."""
+        rt = _runtime()
+        with patch.object(runtime.mqtt, "async_publish", new=AsyncMock()) as publish:
+            self.assertTrue(asyncio.run(runtime.async_publish_update(HASS, rt, TOPIC, MANIFEST, "1.3.0")))
+            rt.update_seen -= runtime.UPDATE_REPORT_TIMEOUT_S + 1
+            self.assertTrue(asyncio.run(runtime.async_publish_update(HASS, rt, TOPIC, MANIFEST, "1.3.0")))
+        self.assertEqual(publish.await_count, 2)
 
     def test_failed_publish_clears_the_running_state(self):
         rt = _runtime()
@@ -70,6 +80,7 @@ class InstallButtonTests(unittest.TestCase):
     def test_press_reports_an_update_already_running(self):
         rt = _runtime(find_update=AsyncMock(return_value=FirmwareRelease("1.3.0", MANIFEST)))
         rt.update_running = True
+        rt.update_seen = time.monotonic()
         with patch.object(runtime.mqtt, "async_publish", new=AsyncMock()) as publish:
             with self.assertRaisesRegex(HomeAssistantError, "already in progress"):
                 self._press(rt)

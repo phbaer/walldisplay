@@ -2,6 +2,7 @@
 import asyncio
 import pytest
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
@@ -24,6 +25,7 @@ def test_device_migration_preserves_mqtt_uuid_and_entity_ids(tmp_path, discovery
                                 discovery_keys={}, subentries_data=[])
             entries[entry.entry_id] = entry
         hass.config_entries = SimpleNamespace(
+            async_wait_initialized=AsyncMock(),
             async_get_entry=entries.get,
             async_entries=lambda domain=None: [e for e in entries.values() if domain is None or e.domain == domain],
         )
@@ -94,6 +96,7 @@ def test_configure_menu_links_to_the_mqtt_device(tmp_path):
             for domain in ('mqtt', 'walldisplay_sync'))
         entries = {e.entry_id: e for e in (mqtt_entry, entry)}
         hass.config_entries = SimpleNamespace(
+            async_wait_initialized=AsyncMock(),
             async_get_entry=entries.get, async_get_known_entry=entries.__getitem__,
             async_entries=lambda domain=None: [e for e in entries.values() if domain is None or e.domain == domain])
         dr.async_setup(hass)

@@ -57,12 +57,17 @@ def _version(value: Any) -> tuple[int, int, int, int, tuple[tuple[int, int | str
     return int(major), int(minor), int(patch), int(prerelease is None), identifiers
 
 
-def _release_candidate(release: Any) -> FirmwareRelease | None:
+def _is_preview(version: tuple[int, int, int, int, tuple[tuple[int, int | str], ...]]) -> bool:
+    """Tell signed pull request previews (1.4.0-pr.41.6012.1) from releases."""
+    return version[4][:1] == ((1, "pr"),)
+
+
+def _release_candidate(release: Any, previews: bool = False) -> FirmwareRelease | None:
     if not isinstance(release, dict) or release.get("draft"):
         return None
     tag = release.get("tag_name")
     parsed = _version(tag)
-    if parsed is None or not isinstance(tag, str):
+    if parsed is None or not isinstance(tag, str) or (_is_preview(parsed) and not previews):
         return None
     assets = release.get("assets", [])
     if not isinstance(assets, list):
@@ -78,8 +83,11 @@ def _release_candidate(release: Any) -> FirmwareRelease | None:
     return None
 
 
-async def async_latest_release(hass, api_url: str) -> FirmwareRelease | None:
-    """Return the highest signed release exposed by the configured API."""
+async def async_latest_release(hass, api_url: str, previews: bool = False) -> FirmwareRelease | None:
+    """Return the highest signed release exposed by the configured API.
+
+    Pull request previews are left out unless the user asked for them.
+    """
     if not api_url or not api_url.startswith("https://"):
         return None
     session = async_get_clientsession(hass)
@@ -94,7 +102,7 @@ async def async_latest_release(hass, api_url: str) -> FirmwareRelease | None:
         return None
 
     releases = payload if isinstance(payload, list) else [payload]
-    candidates = [candidate for item in releases if (candidate := _release_candidate(item)) is not None]
+    candidates = [candidate for item in releases if (candidate := _release_candidate(item, previews)) is not None]
     if not candidates:
         return None
     return max(candidates, key=lambda item: _version(item.version) or (0, 0, 0, 0, ()))

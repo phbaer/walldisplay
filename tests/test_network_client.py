@@ -178,6 +178,12 @@ int main(void) {
     reset_http(); config.url = "http://user@192.168.1.20:8123/art"; failures = 1;
     assert(network_http_open(&config, NULL, &client) == ESP_FAIL && initialized == 1 && cleaned == 1);
     assert(clients[0].config.addr_type == HTTP_ADDR_TYPE_INET);
+    /* A host too long for the memory still gets its other family. */
+    reset_http(); failures = 1;
+    config.url = "http://a-very-long-release-host-name-that-needs-more-room.than-the-memory-has.example/image";
+    assert(network_http_open(&config, NULL, &client) == ESP_OK && initialized == 2);
+    assert(clients[0].config.addr_type == HTTP_ADDR_TYPE_INET && clients[1].config.addr_type == HTTP_ADDR_TYPE_INET6);
+    esp_http_client_cleanup(client);
     /* A numeric-looking DNS label is not an address literal. */
     reset_http(); config.url = "http://10.example/art"; failures = 2;
     assert(network_http_open(&config, NULL, &client) == ESP_FAIL && initialized == 2);

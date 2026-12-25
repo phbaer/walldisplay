@@ -10,8 +10,6 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     entities = [WallDisplayMqttSensor(runtime, "Panel Hostname", "hostname", "mdi:lan-connect"),
                 WallDisplayMqttSensor(runtime, "Setup Access Point", "config/ap", "mdi:access-point-network")]
     async_add_entities(entities)
-    for entity in entities:
-        await entity.async_subscribe()
 
 
 class WallDisplayMqttSensor(SensorEntity):
@@ -24,7 +22,10 @@ class WallDisplayMqttSensor(SensorEntity):
         self._attr_icon = icon
         self._attr_unique_id = f"{runtime.identifier}_{suffix.replace('/', '_')}"
 
-    async def async_subscribe(self) -> None:
+    async def async_added_to_hass(self) -> None:
+        """Subscribe here: Home Assistant skips this for a disabled entity."""
+        await super().async_added_to_hass()
+
         async def message_received(msg):
             self._attr_native_value = msg.payload
             self.async_write_ha_state()

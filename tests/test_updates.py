@@ -42,6 +42,30 @@ class FirmwareUpdateTests(unittest.TestCase):
         self.assertIsNone(_release_candidate({**release, "assets": []}))
         self.assertIsNone(_release_candidate({**release, "draft": True}))
 
+    def test_previews_are_offered_only_on_request(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+
+        def release(tag):
+            return {"tag_name": tag, "assets": [{"name": f"walldisplay-{tag}.json",
+                                                 "browser_download_url": f"https://git.example/{tag}.json"}]}
+
+        def latest(*tags, **options):
+            response = MagicMock(status=200, json=AsyncMock(return_value=[release(tag) for tag in tags]))
+            session = MagicMock()
+            session.get.return_value.__aenter__ = AsyncMock(return_value=response)
+            session.get.return_value.__aexit__ = AsyncMock(return_value=False)
+            with patch("custom_components.walldisplay_sync.updates.async_get_clientsession", return_value=session):
+                found = asyncio.run(async_latest_release(object(), "https://git.example/releases", **options))
+            return found and found.version
+
+        tags = ("v1.4.0-pr.41.6012.1", "v1.3.0")
+        self.assertEqual(latest(*tags), "1.3.0")
+        self.assertEqual(latest(*tags, previews=True), "1.4.0-pr.41.6012.1")
+        self.assertIsNone(latest(tags[0]))
+        # Release candidates are always offered.
+        self.assertEqual(latest("v1.4.0-rc.4", *tags), "1.4.0-rc.4")
+
     def test_newer_release_comparison_handles_prereleases(self):
         release = FirmwareRelease("1.0.0-rc.2", "https://git.example/manifest.json")
         self.assertTrue(is_newer("1.0.0-rc.1", release))
@@ -99,7 +123,9 @@ class FirmwareUpdateRepairTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_repair_rejects_second_request_while_running(self):
         import asyncio
-        runtime = SimpleNamespace(update_lock=asyncio.Lock(), update_running=True, update_target="1.0.0")
+        import time
+        runtime = SimpleNamespace(update_lock=asyncio.Lock(), update_running=True, update_target="1.0.0",
+                                  update_seen=time.monotonic())
         result, _, published = await self._run_repair(runtime=runtime)
         self.assertEqual(result["reason"], "update_in_progress")
         self.assertEqual(published, [])

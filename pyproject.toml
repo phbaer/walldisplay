@@ -3,7 +3,7 @@ name = "walldisplay"
 version = "1.4.0"
 description = "ESP32 wall panel firmware and Home Assistant synchronization tools"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.14.2"
 dependencies = [
     "homeassistant>=2026.2.3",
     "paho-mqtt>=2.1.0",
