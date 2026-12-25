@@ -35,7 +35,8 @@ commit_parsers = [
   { message = "^refactor", group = "🔨 Refactoring" },
   { message = "^test", group = "🧪 Testing" },
   { message = "^docs", group = "📚 Documentation" },
-  { message = "^chore\\(deps\\)", group = "📦 Dependencies" },
+  { message = "^(chore|build)\\(deps\\)", group = "📦 Dependencies" },
+  { message = "^build", group = "🔧 Maintenance" },
   { message = "^chore", group = "🔧 Maintenance" },
   { message = "^ci", group = "🔧 Maintenance" },
   { message = "^style", group = "💅 Style" },
@@ -46,12 +47,14 @@ commit_parsers = [
   { message = "^Merge branch", skip = true },
   { body = ".*security", group = "🔒 Security" },
   { message = "^chore: update changelog", skip = true },
+  # Titles without a conventional prefix would otherwise be left out.
+  { message = ".*", group = "📝 Other Changes" },
 ]
 
+# Entries show only the title; a squash merge carries the whole pull request
+# description in its body.
 commit_preprocessors = [
-  { pattern = "\nReviewed-on:.*", replace = "" },
-  { pattern = "\nCo-authored-by:.*", replace = "" },
-  { pattern = "\n\n", replace = "" },
+  { pattern = "(?s)\n.*", replace = "" },
 ]
 
 protect_breaking_commits = true

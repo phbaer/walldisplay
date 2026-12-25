@@ -244,11 +244,18 @@ jobs:
       - name: Generate release notes
         env:
           VERSION: ${{ steps.release.outputs.version }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
           apt-get update
           apt-get install -y --no-install-recommends python3-venv curl jq
           python3 -m venv /tmp/git-cliff-venv
           /tmp/git-cliff-venv/bin/pip install --no-cache-dir git-cliff==2.13.1
+          # A stable release lists everything since the previous stable one. Its
+          # candidates are dropped from this checkout only: git-cliff keeps one
+          # tag per commit, so a candidate on the same commit would hide it.
+          if [ "$PRERELEASE" = false ]; then
+            git tag --list 'v*-*' | xargs --no-run-if-empty git tag --delete
+          fi
           /tmp/git-cliff-venv/bin/git-cliff --tag "$VERSION" --output dist/CHANGELOG.md
           /tmp/git-cliff-venv/bin/git-cliff --latest --strip all > release-notes.md
       - name: Upload build artifacts
