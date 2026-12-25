@@ -253,6 +253,13 @@ typedef struct {
     const char *component, *id, *name, *command, *state, *options;
 } discovery_endpoint_t;
 
+/* The state names the UI knows, or #RRGGBB. Home Assistant rejects and logs
+ * every state that does not match, so keep this in step with the names in
+ * measurement_chip_color_from_text(). */
+#define CHIP_COLOR_OPTIONS \
+    "{\"max\":7,\"ptrn\":\"^(#[0-9A-Fa-f]{6}|neutral|ok|green|warn|warning|amber|yellow|alert|alarm|red|error|blue)$\"," \
+    "\"ent_cat\":\"config\",\"ret\":false}"
+
 static const discovery_endpoint_t s_endpoints[] = {
     {"switch", "screenshots_enabled", "Enable Screenshots", "set/screenshots_enabled", "state/screenshots_enabled", "{\"ent_cat\":\"config\",\"ret\":false}"},
     {"sensor", "update_status", "Firmware Update Status", NULL, "state/update", "{\"val_tpl\":\"{{ value_json.state | default('unknown') }}\",\"ent_cat\":\"diagnostic\",\"json_attr_t\":\"$state\"}"},
@@ -320,16 +327,16 @@ static const discovery_endpoint_t s_endpoints[] = {
     {"text", "grid6_payload", "Buttons Page 6 Payload", "set/grid/6", NULL, "{\"max\":255,\"ent_cat\":\"config\",\"ret\":false}"},
     {"sensor", "grid6_state", "Buttons Page 6 State", NULL, "state/grid/6", "{\"val_tpl\":\"{{ value_json.state }}\",\"ent_cat\":\"diagnostic\",\"json_attr_t\":\"$state\"}"},
     {"text", "chip1_text", "Chip 1 Text", "set/chip1", "state/chip1", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"text", "chip1_color_input", "Chip 1 Color", "set/chip1/color", "state/chip1/color", "{\"max\":7,\"ptrn\":\"#[0-9A-Fa-f]{6}\",\"ent_cat\":\"config\",\"ret\":false}"},
+    {"text", "chip1_color_input", "Chip 1 Color", "set/chip1/color", "state/chip1/color", CHIP_COLOR_OPTIONS},
     {"text", "chip1_icon", "Chip 1 Symbol", "set/chip1/icon", "state/chip1/icon", "{\"max\":31,\"ent_cat\":\"config\",\"ret\":false}"},
     {"text", "chip2_text", "Chip 2 Text", "set/chip2", "state/chip2", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"text", "chip2_color_input", "Chip 2 Color", "set/chip2/color", "state/chip2/color", "{\"max\":7,\"ptrn\":\"#[0-9A-Fa-f]{6}\",\"ent_cat\":\"config\",\"ret\":false}"},
+    {"text", "chip2_color_input", "Chip 2 Color", "set/chip2/color", "state/chip2/color", CHIP_COLOR_OPTIONS},
     {"text", "chip2_icon", "Chip 2 Symbol", "set/chip2/icon", "state/chip2/icon", "{\"max\":31,\"ent_cat\":\"config\",\"ret\":false}"},
     {"text", "chip3_text", "Chip 3 Text", "set/chip3", "state/chip3", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"text", "chip3_color_input", "Chip 3 Color", "set/chip3/color", "state/chip3/color", "{\"max\":7,\"ptrn\":\"#[0-9A-Fa-f]{6}\",\"ent_cat\":\"config\",\"ret\":false}"},
+    {"text", "chip3_color_input", "Chip 3 Color", "set/chip3/color", "state/chip3/color", CHIP_COLOR_OPTIONS},
     {"text", "chip3_icon", "Chip 3 Symbol", "set/chip3/icon", "state/chip3/icon", "{\"max\":31,\"ent_cat\":\"config\",\"ret\":false}"},
     {"text", "chip4_text", "Chip 4 Text", "set/chip4", "state/chip4", "{\"max\":48,\"ent_cat\":\"config\",\"ret\":false}"},
-    {"text", "chip4_color_input", "Chip 4 Color", "set/chip4/color", "state/chip4/color", "{\"max\":7,\"ptrn\":\"#[0-9A-Fa-f]{6}\",\"ent_cat\":\"config\",\"ret\":false}"},
+    {"text", "chip4_color_input", "Chip 4 Color", "set/chip4/color", "state/chip4/color", CHIP_COLOR_OPTIONS},
     {"text", "chip4_icon", "Chip 4 Symbol", "set/chip4/icon", "state/chip4/icon", "{\"max\":31,\"ent_cat\":\"config\",\"ret\":false}"},
 };
 

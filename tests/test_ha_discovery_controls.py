@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import asyncio
+import re
 from types import SimpleNamespace
 from homeassistant.core import HomeAssistant
 import subprocess
@@ -123,6 +124,18 @@ int main(void) {
     assert records['walldisplay_wd_test_panel_screenshot']['pl_prs'] == 'screenshot'
     token = records['walldisplay_wd_test_panel_screenshot_token']
     assert token['mode'] == 'password' and 'stat_t' not in token
+    # Home Assistant logs an error for every state outside the pattern, so it
+    # must cover each colour name the panel accepts, as well as #RRGGBB.
+    ui = (ROOT / 'src/ui.c').read_text()
+    parser = ui[ui.index('static lv_color_t measurement_chip_color_from_text('):]
+    names = set(re.findall(r'string_equals_ci\(color_text, "(\w+)"\)', parser[:parser.index('\n}\n')]))
+    assert {'ok', 'warn', 'alert'} <= names
+    for i in range(1, 5):
+        color = records[f'walldisplay_wd_test_panel_chip{i}_color_input']
+        for value in names | {'neutral', '#4FBF6A'}:
+            assert re.match(color['ptrn'], value) and len(value) <= color['max'], value
+        for value in ('', 'okay', '#4FBF6', '#4FBF6A0', 'purple'):
+            assert not re.match(color['ptrn'], value), value
     for suffix in ('weather', 'media', 'device_diagnostics', 'screenshot_status', 'update_status', 'page_layout'):
         assert 'json_attr_t' in records[f'walldisplay_wd_test_panel_{suffix}']
 
