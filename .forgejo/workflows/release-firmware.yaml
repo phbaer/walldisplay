@@ -250,6 +250,9 @@ jobs:
           apt-get install -y --no-install-recommends python3-venv curl jq
           python3 -m venv /tmp/git-cliff-venv
           /tmp/git-cliff-venv/bin/pip install --no-cache-dir git-cliff==2.13.1
+          # Preview tags are not on the default branch. Drop them from this
+          # checkout, or git-cliff may start the notes at one of them.
+          git tag --list 'v*-pr.*' | xargs --no-run-if-empty git tag --delete
           # A stable release lists everything since the previous stable one. Its
           # candidates are dropped from this checkout only: git-cliff keeps one
           # tag per commit, so a candidate on the same commit would hide it.

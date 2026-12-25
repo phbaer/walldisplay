@@ -66,6 +66,11 @@ jobs:
     if: ${{ forgejo.event.action == 'closed' }}
     runs-on: node
     steps:
+      # The runner's default Node.js image has no Python.
+      - name: Install Python
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 ca-certificates
       - uses: https://data.forgejo.org/actions/checkout@v7
         with:
           ref: ${{ forgejo.event.pull_request.base.ref }}
