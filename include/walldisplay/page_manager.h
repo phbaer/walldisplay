@@ -20,6 +20,8 @@ void panel_layout_defaults(panel_layout_t *layout);
 const char *panel_page_name(panel_page_id_t id);
 bool panel_page_parse(const char *name, panel_page_id_t *id);
 bool panel_layout_contains(const panel_layout_t *layout, panel_page_id_t id);
+/* The panel always offers the About page: add it last unless it is configured. */
+void panel_layout_add_about(panel_layout_t *layout);
 panel_page_id_t panel_layout_next(const panel_layout_t *layout, panel_page_id_t current);
 panel_page_id_t panel_layout_previous(const panel_layout_t *layout, panel_page_id_t current);
 /* Parse into a temporary value: invalid input never modifies the destination. */

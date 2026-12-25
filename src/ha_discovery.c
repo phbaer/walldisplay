@@ -224,9 +224,13 @@ static esp_err_t publish_page_select(esp_mqtt_client_handle_t client, bool curre
     cJSON_AddStringToObject(root, "cmd_t", command_topic);
     cJSON_AddStringToObject(root, "stat_t", state_topic);
     cJSON_AddStringToObject(root, "avty_t", availability_topic);
+    /* The panel can show About without it being configured, but only a
+     * configured page can be the default. */
+    panel_layout_t layout = config->layout;
+    if (current) panel_layout_add_about(&layout);
     const char *options[PANEL_MAX_PAGES];
-    for (size_t i = 0; i < config->layout.count; ++i) options[i] = panel_page_name(config->layout.order[i]);
-    cJSON_AddItemToObject(root, "ops", cJSON_CreateStringArray(options, (int)config->layout.count));
+    for (size_t i = 0; i < layout.count; ++i) options[i] = panel_page_name(layout.order[i]);
+    cJSON_AddItemToObject(root, "ops", cJSON_CreateStringArray(options, (int)layout.count));
     cJSON_AddItemToObject(root, "dev", device);
     cJSON_AddStringToObject(device, "name", device_name);
     cJSON_AddStringToObject(device, "mdl", APP_DEVICE_MODEL);

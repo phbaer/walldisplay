@@ -22,6 +22,10 @@ bool panel_layout_contains(const panel_layout_t *layout, panel_page_id_t id) {
     for (size_t i = 0; i < layout->count; ++i) if (layout->order[i] == id) return true;
     return false;
 }
+void panel_layout_add_about(panel_layout_t *layout) {
+    if (layout->count < PANEL_MAX_PAGES && !panel_layout_contains(layout, PANEL_PAGE_ABOUT))
+        layout->order[layout->count++] = PANEL_PAGE_ABOUT;
+}
 panel_page_id_t panel_layout_next(const panel_layout_t *layout, panel_page_id_t current) {
     for (size_t i = 0; i < layout->count; ++i)
         if (layout->order[i] == current) return layout->order[(i + 1) % layout->count];

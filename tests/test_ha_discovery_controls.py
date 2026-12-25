@@ -127,6 +127,9 @@ int main(void) {
     assert {'state/device', 'state/update', 'state/screenshot', 'state/config/error', 'state/config/pages',
             'state/config/default_page', 'state/config/base_topic', 'state/page', 'state/contract_version',
             'state/screenshots_enabled', 'state/display_power', 'state/media/power', 'state/hostname'} <= states
+    # Home Assistant logs an error for every page that is not an option.
+    assert records['walldisplay_wd_test_panel_current_page']['ops'] == ['weather', 'media', 'about']
+    assert records['walldisplay_wd_test_panel_default_page']['ops'] == ['weather', 'media']
     assert identifiers == {('walldisplay_wd_test_panel_device',)}
     assert records['walldisplay_wd_test_panel_screenshot']['pl_prs'] == 'screenshot'
     token = records['walldisplay_wd_test_panel_screenshot_token']

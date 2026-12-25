@@ -926,8 +926,7 @@ static void apply_layout_locked(void) {
     s_layout = app_config_get()->layout;
     /* Keep the About page available for setup diagnostics even when a custom
      * layout omits it. It is appended after all user-selected pages. */
-    if (!panel_layout_contains(&s_layout, PANEL_PAGE_ABOUT) && s_layout.count < PANEL_MAX_PAGES)
-        s_layout.order[s_layout.count++] = PANEL_PAGE_ABOUT;
+    panel_layout_add_about(&s_layout);
     for (size_t i = 0; i < PANEL_MAX_PAGES; ++i) {
         if (i < s_layout.count) {
             s_page_nav_targets[i] = s_layout.order[i];

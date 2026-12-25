@@ -2,7 +2,7 @@
 
 Original 480×480 panel captures with opaque masks over only the device name, its hostname, and IP/MAC values where they are visible. Page names, layout, timestamps, media content, weather values, and other diagnostics are unchanged. Every pixel outside these small masks is identical to the original BMP. File metadata is removed. Only the sanitized PNGs belong in version control; raw captures remain local.
 
-**Status (2026-12-24):** captured from a 1.4.0 panel with live Home Assistant data: the top bar with the clock, the tinted header chips with symbols from their sensor types, and the Wi-Fi and home status column; the footer bar, right-edge tabs, the weather graph with forecast, rain and pressure, and the media page with its Favourites and Library buttons. The masks cover the panel name, hostname, and IPv4 and IPv6 values on the About page; the MAC and SSID rows lie below the visible part of the page.
+**Status (2026-12-24):** captured from a 1.4.0 panel with live Home Assistant data: the top bar with the clock, the tinted header chips with symbols from their sensor types, and the Wi-Fi and home status column; the footer bar, right-edge tabs, the weather graph with forecast, rain and pressure, and the media page with its Favourites and Library buttons. The About page was captured again on 2026-12-25 from `v1.4.0-rc.5`, which shows the short commit hash. The masks cover the panel name, hostname, and IPv4 and IPv6 values on the About page; the MAC and SSID rows lie below the visible part of the page.
 
 ## Weather
 

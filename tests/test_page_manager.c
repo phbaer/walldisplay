@@ -52,5 +52,16 @@ int main(void) {
     assert(panel_layout_parse("{\"pages\":[\"weather\",\"media\",\"buttons\",\"about\"],\"default_page\":\"about\"}", &layout));
     assert(layout.count == 4 && layout.default_page == PANEL_PAGE_ABOUT);
     assert(panel_layout_next(&layout, PANEL_PAGE_BUTTONS) == PANEL_PAGE_ABOUT);
+    /* About is added once, last, and only where a slot is free. */
+    panel_layout_add_about(&layout);
+    assert(layout.count == 4);
+    panel_layout_defaults(&layout);
+    panel_layout_add_about(&layout);
+    assert(layout.count == 3 && layout.order[2] == PANEL_PAGE_ABOUT && layout.default_page == PANEL_PAGE_WEATHER);
+    layout.order[2] = PANEL_PAGE_BUTTONS;
+    layout.count = PANEL_MAX_PAGES;
+    layout.order[3] = layout.order[4] = PANEL_PAGE_BUTTONS;
+    panel_layout_add_about(&layout);
+    assert(layout.count == PANEL_MAX_PAGES && !panel_layout_contains(&layout, PANEL_PAGE_ABOUT));
     puts("Page manager tests passed");
 }
