@@ -407,7 +407,7 @@
       },
       "yaml": {
         "title": "YAML configuration",
-        "description": "The complete configuration as YAML, to copy or to replace by pasting. The forms change the same values. Select Save changes afterwards; the panel MQTT topic of an existing entry cannot change.",
+        "description": "The complete configuration as YAML, to copy or to replace by pasting. The forms change the same values. Select Finish setup afterwards.",
         "data": {
           "configuration": "Configuration"
         }
@@ -427,7 +427,7 @@
     "step": {
       "configure": {
         "title": "Configure WallDisplay Sync",
-        "description": "Pick what to change. Your changes are kept while you move between the parts; nothing is applied until you select Save changes.",
+        "description": "[Open panel device]({device_url})\n\nPick what to change. Each part is saved and applied to the panel when you select Save in it; close this dialog when you are done.",
         "menu_options": {
           "basic": "Panel and media player",
           "pages": "Pages and tabs",
@@ -438,8 +438,23 @@
           "grid": "Buttons page",
           "screenshots": "Screenshots",
           "updates": "Firmware updates",
-          "yaml": "YAML configuration",
-          "finish": "Save changes"
+          "yaml": "YAML configuration"
+        }
+      },
+      "configure_no_device": {
+        "title": "Configure WallDisplay Sync",
+        "description": "Home Assistant does not know this panel's MQTT device yet, so there is no link to it. It appears once the panel has connected to the broker.\n\nPick what to change. Each part is saved and applied to the panel when you select Save in it; close this dialog when you are done.",
+        "menu_options": {
+          "basic": "Panel and media player",
+          "pages": "Pages and tabs",
+          "weather": "Weather",
+          "display": "Clock and screen",
+          "chips": "Header chips",
+          "footer": "Footer buttons",
+          "grid": "Buttons page",
+          "screenshots": "Screenshots",
+          "updates": "Firmware updates",
+          "yaml": "YAML configuration"
         }
       },
       "guided": {
@@ -472,7 +487,8 @@
           "panel_name": "Shown on the About page. The panel derives its network hostname from it.",
           "media_entity": "Optional. The player for the media page, its favourites and its music library.",
           "media_power_switch": "Optional. A switch that powers the player or its amplifier; the media page shows a power button for it."
-        }
+        },
+        "submit": "Save"
       },
       "updates": {
         "title": "Firmware updates",
@@ -482,7 +498,8 @@
         },
         "data_description": {
           "update_api_url": "An HTTPS Forgejo-compatible releases API. Keep the default to follow the WallDisplay releases; leave it empty to turn update checks off."
-        }
+        },
+        "submit": "Save"
       },
       "display": {
         "title": "Clock and screen",
@@ -496,7 +513,8 @@
           "dim_after": "Seconds without a touch before the display dims; 0 never dims.",
           "screen_off_after": "Seconds after dimming before the screen turns off; 0 keeps it dimmed.",
           "dim_brightness": "Brightness while dimmed. A tap on a dark screen only wakes it."
-        }
+        },
+        "submit": "Save"
       },
       "weather": {
         "title": "Weather",
@@ -523,7 +541,8 @@
               "rainfall_entity": "A rain counter or a rain rate; the graph shows its hourly amounts."
             }
           }
-        }
+        },
+        "submit": "Save"
       },
       "screenshots": {
         "title": "Screenshots",
@@ -536,7 +555,8 @@
         "data_description": {
           "screenshot_token": "The same token as in the panel's setup portal: 32 to 64 letters and digits.",
           "screenshot_preview_only": "Only show the preview, and leave synchronization to the MQTT Sync blueprint."
-        }
+        },
+        "submit": "Save"
       },
       "chips": {
         "title": "Header chips",
@@ -632,7 +652,8 @@
               "chip_neutral_color": "Not a number"
             }
           }
-        }
+        },
+        "submit": "Save"
       },
       "footer": {
         "title": "Footer buttons",
@@ -704,7 +725,8 @@
               "footer5_label": "One line; long texts end in …"
             }
           }
-        }
+        },
+        "submit": "Save"
       },
       "pages": {
         "title": "Pages and tabs",
@@ -740,7 +762,8 @@
               "weather_title": "At most 48 bytes, also used for the tabs."
             }
           }
-        }
+        },
+        "submit": "Save"
       },
       "grid": {
         "title": "Buttons page",
@@ -819,14 +842,16 @@
               "grid6_state_entity": "Optional. A light, switch, input boolean or fan."
             }
           }
-        }
+        },
+        "submit": "Save"
       },
       "yaml": {
         "title": "YAML configuration",
-        "description": "The complete configuration as YAML, to copy or to replace by pasting. The forms change the same values. Select Save changes afterwards; the panel MQTT topic of an existing entry cannot change.",
+        "description": "The complete configuration as YAML, to copy or to replace by pasting. The forms change the same values. The panel MQTT topic of an existing entry cannot change.",
         "data": {
           "configuration": "Configuration"
-        }
+        },
+        "submit": "Save"
       }
     },
     "error": {
@@ -836,7 +861,8 @@
       "invalid_update_api_url": "Enter an HTTPS URL no longer than 512 characters, or leave it empty to disable update checks.",
       "invalid_config": "This configuration is not valid. Check the keys, entity IDs, page order, startup page, text lengths, symbol names and panel topic; an existing entry must keep its topic.",
       "invalid_screenshot_token": "Use 32-64 ASCII letters and digits, or leave blank to disable previews.",
-      "invalid_grid_label": "Button texts allow at most 96 bytes."
+      "invalid_grid_label": "Button texts allow at most 96 bytes.",
+      "panel_topic_fixed": "The topic of an existing panel cannot change. Add a new entry for a different panel."
     }
   },
   "issues": {

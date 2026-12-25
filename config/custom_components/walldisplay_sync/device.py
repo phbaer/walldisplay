@@ -11,6 +11,17 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
+def async_find_panel_device(hass, identifiers):
+    """Return the panel's MQTT device, or None while it is missing or ambiguous."""
+    devices = dr.async_get(hass)
+    found = {
+        device.id: device for config in hass.config_entries.async_entries("mqtt")
+        for device in dr.async_entries_for_config_entry(devices, config.entry_id)
+        if device.identifiers & identifiers
+    }
+    return next(iter(found.values())) if len(found) == 1 else None
+
+
 def async_setup_device_link(hass, entry) -> None:
     """Migrate on setup and when discovery/entities arrive, preserving the MQTT UUID."""
     devices = dr.async_get(hass)
@@ -20,16 +31,10 @@ def async_setup_device_link(hass, entry) -> None:
     legacy_identifier = (DOMAIN, runtime.identifier)
 
     def reconcile_devices() -> None:
-        targets_by_id = {
-            device.id: device for config in hass.config_entries.async_entries("mqtt")
-            for device in dr.async_entries_for_config_entry(devices, config.entry_id)
-            if device.identifiers & identifiers
-        }
-        targets = list(targets_by_id.values())
-        if len(targets) != 1:
+        target = async_find_panel_device(hass, identifiers)
+        if target is None:
             # MQTT discovery can arrive after integration setup. Keep old devices until then.
             return
-        target = targets[0]
         legacy = [device for device in dr.async_entries_for_config_entry(devices, entry.entry_id)
                   if device.id != target.id
                   and (legacy_identifier in device.identifiers or device.identifiers & identifiers)]

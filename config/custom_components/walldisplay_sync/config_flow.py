@@ -38,6 +38,8 @@ from .const import (
     footer_state_key,
 )
 
+from .device import async_find_panel_device
+from .runtime import panel_device_identifiers
 from .configuration import (
     _basic_schema, _display_schema, _display_form_schema, _count_schema, _chip_schema, _chip_form_schema,
     _footer_schema, _footer_form_schema, _footer_configured, _configured_count, _clear_unselected,
@@ -49,12 +51,18 @@ from .configuration import (
 
 # Menu order follows the panel from top to bottom, then the maintenance steps.
 MENU_OPTIONS = ["basic", "pages", "weather", "display", "chips", "footer", "grid",
-                "screenshots", "updates", "yaml", "finish"]
+                "screenshots", "updates", "yaml"]
+# A new entry exists only once setup is finished; Configure saves each part.
+SETUP_MENU_OPTIONS = [*MENU_OPTIONS, "finish"]
 
 
 class WallDisplayFlowSteps:
     async def async_step_configure(self, user_input=None):
-        return self.async_show_menu(step_id="configure", menu_options=MENU_OPTIONS)
+        return self.async_show_menu(step_id="configure", menu_options=SETUP_MENU_OPTIONS)
+
+    async def async_save_part(self):
+        """Take over a submitted part and return to the menu."""
+        return await self.async_step_configure()
 
     async def async_step_pages(self, user_input=None):
         errors = {}
@@ -66,7 +74,7 @@ class WallDisplayFlowSteps:
                 errors["base"] = "invalid_pages"
             else:
                 self._data.update(user_input)
-                return await self.async_step_configure()
+                return await self.async_save_part()
         return self.async_show_form(step_id="pages", data_schema=_pages_form_schema({**self._data, **(user_input or {})}),
                                     errors=errors)
 
@@ -78,7 +86,7 @@ class WallDisplayFlowSteps:
                 errors["base"] = "invalid_grid_label"
             else:
                 _merge_form(self._data, user_input, _grid_schema(self._data))
-                return await self.async_step_configure()
+                return await self.async_save_part()
         return self.async_show_form(step_id="grid", data_schema=_grid_form_schema({**self._data, **(user_input or {})}),
                                     errors=errors)
 
@@ -101,7 +109,7 @@ class WallDisplayFlowSteps:
                     await self.async_set_unique_id(data[CONF_PANEL_TOPIC])
                     self._abort_if_unique_id_configured()
                 self._data = data
-                return await self.async_step_configure()
+                return await self.async_save_part()
         value = user_input["configuration"] if user_input else self._data
         if not user_input and self._data.get(CONF_PANEL_TOPIC):
             try:
@@ -120,10 +128,14 @@ class WallDisplayFlowSteps:
                 _hostname_from_display_name(user_input[CONF_PANEL_NAME])
             except vol.Invalid:
                 errors[CONF_PANEL_NAME] = "invalid_display_name"
-            else:
+            if (isinstance(self, config_entries.OptionsFlow)
+                    and user_input[CONF_PANEL_TOPIC].rstrip("/") != self.config_entry.data[CONF_PANEL_TOPIC].rstrip("/")):
+                errors[CONF_PANEL_TOPIC] = "panel_topic_fixed"
+            if not errors:
                 _merge_form(self._data, user_input, _basic_schema(self._data))
-                return await self.async_step_configure()
-        return self.async_show_form(step_id="basic", data_schema=_basic_schema(self._data), errors=errors)
+                return await self.async_save_part()
+        return self.async_show_form(step_id="basic", data_schema=_basic_schema({**self._data, **(user_input or {})}),
+                                    errors=errors)
 
     async def async_step_updates(self, user_input=None):
         errors = {}
@@ -133,19 +145,19 @@ class WallDisplayFlowSteps:
             except vol.Invalid:
                 errors[CONF_UPDATE_API_URL] = "invalid_update_api_url"
             else:
-                return await self.async_step_configure()
+                return await self.async_save_part()
         return self.async_show_form(step_id="updates", data_schema=_updates_form_schema(self._data), errors=errors)
 
     async def async_step_weather(self, user_input=None):
         if user_input is not None:
             _merge_form(self._data, user_input, _weather_schema(self._data))
-            return await self.async_step_configure()
+            return await self.async_save_part()
         return self.async_show_form(step_id="weather", data_schema=_weather_form_schema(self._data))
 
     async def async_step_display(self, user_input=None):
         if user_input is not None:
             _merge_form(self._data, user_input, _display_schema(self._data))
-            return await self.async_step_configure()
+            return await self.async_save_part()
         return self.async_show_form(step_id="display", data_schema=_display_form_schema(self._data))
 
     async def async_step_screenshots(self, user_input=None):
@@ -156,7 +168,7 @@ class WallDisplayFlowSteps:
                 return self.async_show_form(step_id="screenshots", data_schema=_screenshots_schema(user_input),
                                             errors={"screenshot_token": "invalid_screenshot_token"})
             _merge_form(self._data, user_input, _screenshots_schema(self._data))
-            return await self.async_step_configure()
+            return await self.async_save_part()
         return self.async_show_form(step_id="screenshots", data_schema=_screenshots_schema(self._data))
 
     async def async_step_chips(self, user_input=None):
@@ -164,13 +176,14 @@ class WallDisplayFlowSteps:
             self._chip_count = int(user_input["chip_count"])
             return await self.async_step_chip_fields()
         count = _configured_count(self._data, CHIP_COUNT, chip_sensor_key)
-        return self.async_show_form(step_id="chips", data_schema=_count_schema("chip_count", CHIP_COUNT, count))
+        return self.async_show_form(step_id="chips", data_schema=_count_schema("chip_count", CHIP_COUNT, count),
+                                    last_step=False)
 
     async def async_step_chip_fields(self, user_input=None):
         if user_input is not None:
             _merge_form(self._data, user_input, _chip_schema(self._data, self._chip_count))
             _clear_unselected(self._data, CHIP_COUNT, self._chip_count, (chip_sensor_key, *CHIP_THRESHOLD_KEYS))
-            return await self.async_step_configure()
+            return await self.async_save_part()
         return self.async_show_form(step_id="chip_fields", data_schema=_chip_form_schema(self._data, self._chip_count))
 
     async def async_step_footer(self, user_input=None):
@@ -178,13 +191,14 @@ class WallDisplayFlowSteps:
             self._footer_count = int(user_input["footer_count"])
             return await self.async_step_footer_fields()
         count = max((slot for slot in range(1, FOOTER_BUTTON_COUNT + 1) if _footer_configured(self._data, slot)), default=0)
-        return self.async_show_form(step_id="footer", data_schema=_count_schema("footer_count", FOOTER_BUTTON_COUNT, count))
+        return self.async_show_form(step_id="footer", data_schema=_count_schema("footer_count", FOOTER_BUTTON_COUNT, count),
+                                    last_step=False)
 
     async def async_step_footer_fields(self, user_input=None):
         if user_input is not None:
             _merge_form(self._data, user_input, _footer_schema(self._data, self._footer_count))
             _clear_unselected(self._data, FOOTER_BUTTON_COUNT, self._footer_count, (footer_label_key, footer_icon_key, footer_state_key))
-            return await self.async_step_configure()
+            return await self.async_save_part()
         return self.async_show_form(step_id="footer_fields", data_schema=_footer_form_schema(self._data, self._footer_count))
 
 
@@ -223,11 +237,29 @@ class WallDisplayOptionsFlow(WallDisplayFlowSteps, config_entries.OptionsFlow):
         self._data = {**self.config_entry.data, **self.config_entry.options}
         return await self.async_step_configure()
 
-    async def async_step_finish(self, user_input=None):
+    async def async_step_configure(self, user_input=None):
+        """Show the menu with a link to the panel's device, which MQTT owns.
+
+        Home Assistant lists a device only under the integration that owns it,
+        so the integration page itself cannot link to the panel.
+        """
+        topic = self.config_entry.data[CONF_PANEL_TOPIC].rstrip("/")
+        device = async_find_panel_device(self.hass, panel_device_identifiers(topic))
+        if device is None:
+            return self.async_show_menu(step_id="configure_no_device", menu_options=MENU_OPTIONS)
+        return self.async_show_menu(
+            step_id="configure", menu_options=MENU_OPTIONS,
+            description_placeholders={"device_url": f"/config/devices/device/{device.id}"})
+
+    async def async_save_part(self):
+        """Save and apply each part at once, so closing the dialog loses nothing."""
         try:
-            self._data = _complete_config(self._data)
-            if self._data[CONF_PANEL_TOPIC] != self.config_entry.data[CONF_PANEL_TOPIC].rstrip("/"):
+            data = _complete_config(self._data)
+            if data[CONF_PANEL_TOPIC] != self.config_entry.data[CONF_PANEL_TOPIC].rstrip("/"):
                 raise ValueError("Changing panel identity requires a new entry")
         except (vol.Invalid, ValueError, TypeError):
             return await self.async_step_yaml({"configuration": self._data})
-        return self.async_create_entry(title="", data=self._data)
+        self._data = data
+        # The entry's update listener reloads the integration when this changes it.
+        self.hass.config_entries.async_update_entry(self.config_entry, options=dict(data))
+        return await self.async_step_configure()

@@ -34,6 +34,13 @@ async def async_publish_update(hass: HomeAssistant, runtime: Any, topic: str, ma
     return True
 
 
+def panel_device_identifiers(topic: str) -> set[tuple[str, str]]:
+    """Return the identity the firmware announces for a panel topic."""
+    topic_id = ''.join(chr(b) if (65 <= b <= 90 or 97 <= b <= 122 or 48 <= b <= 57) else '_'
+                       for b in topic.encode('utf-8'))
+    return {("mqtt", f"walldisplay_{topic_id}_device"[:143])}
+
+
 @dataclass
 class WallDisplayRuntime:
     hass: HomeAssistant
@@ -50,9 +57,7 @@ class WallDisplayRuntime:
     @property
     def device_identifiers(self) -> set[tuple[str, str]]:
         """Use the firmware MQTT Discovery identity for the physical panel."""
-        topic_id = ''.join(chr(b) if (65 <= b <= 90 or 97 <= b <= 122 or 48 <= b <= 57) else '_'
-                           for b in self.topic.encode('utf-8'))
-        return {("mqtt", f"walldisplay_{topic_id}_device"[:143])}
+        return panel_device_identifiers(self.topic)
 
     def fire_footer_button(self, slot: int) -> None:
         event = self.events.get(slot)
