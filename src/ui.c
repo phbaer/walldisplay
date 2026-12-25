@@ -795,9 +795,13 @@ static void refresh_about_page(void) {
     char uptime_text[32];
     snprintf(uptime_text, sizeof(uptime_text), "%ud %02u:%02u:%02u", (unsigned) (uptime_s / 86400U),
              (unsigned) ((uptime_s / 3600U) % 24U), (unsigned) ((uptime_s / 60U) % 60U), (unsigned) (uptime_s % 60U));
+    /* Abbreviate the commit like Git does, but keep a "-dirty" marker; MQTT reports the full hash. */
+    static const char build_id[] = APP_BUILD_ID;
+    char build_text[16];
+    snprintf(build_text, sizeof(build_text), "%.7s%s", build_id, build_id + strcspn(build_id, "-"));
     set_about_value(ABOUT_NAME, s_panel_name[0] ? s_panel_name : "unnamed");
     set_about_value(ABOUT_FIRMWARE, APP_FW_VERSION);
-    set_about_value(ABOUT_BUILD, APP_BUILD_ID);
+    set_about_value(ABOUT_BUILD, build_text);
     set_about_value(ABOUT_CONTRACT, APP_CONTRACT_VERSION);
     set_about_value(ABOUT_MODEL, APP_DEVICE_MODEL);
     set_about_value(ABOUT_UPTIME, uptime_text);
