@@ -1786,6 +1786,10 @@ actions:
         sequence:
           - variables:
               browse_request: "{{ trigger.payload | from_json(default={}) }}"
+              # Failures echo it: the panel ignores answers to superseded requests.
+              browse_offset: >-
+                {% set offset = browse_request.get('offset', 0) | int(0) if browse_request is mapping else 0 %}
+                {{ offset if 0 <= offset <= 10000 else 0 }}
               browse_valid: >-
                 {{ media_entity | length > 0 and browse_request is mapping
                    and 0 <= (browse_request.get('offset', 0) | int(-1)) <= 10000
@@ -1920,7 +1924,7 @@ actions:
                           {%- endif -%}
                         {%- endfor -%}
                         {%- if (tree is mapping and 'children' not in tree) or (tree is not mapping and tree.children is not defined) -%}
-                          {{ {'title': 'Browse media', 'offset': 0, 'total': 0, 'items': [], 'error': 'Unable to browse this media player'} | tojson }}
+                          {{ {'title': 'Browse media', 'offset': offset, 'total': 0, 'items': [], 'error': 'Unable to browse this media player'} | tojson }}
                         {%- else -%}
                           {{ dict(header, items=result.items) | tojson }}
                         {%- endif -%}
@@ -1954,7 +1958,8 @@ actions:
                           topic: "{{ panel_topic }}/set/media/browse"
                           qos: 1
                           retain: false
-                          payload: '{"title":"Favourites","offset":0,"total":0,"items":[],"error":"This player has no favourites"}'
+                          payload: >-
+                            {{ {'title': 'Favourites', 'offset': browse_offset, 'total': 0, 'items': [], 'error': 'This player has no favourites'} | tojson }}
                       - stop: The media player has no favourites folder
                   - action: media_player.browse_media
                     target: {entity_id: "{{ media_entity }}"}
@@ -1968,7 +1973,8 @@ actions:
                   topic: "{{ panel_topic }}/set/media/browse"
                   qos: 1
                   retain: false
-                  payload: '{"title":"Browse media","offset":0,"total":0,"items":[],"error":"Invalid browse request or no media player configured"}'
+                  payload: >-
+                    {{ {'title': 'Browse media', 'offset': browse_offset, 'total': 0, 'items': [], 'error': 'Invalid browse request or no media player configured'} | tojson }}
       - conditions: "{{ trigger.id == 'media_play' }}"
         sequence:
           - variables:

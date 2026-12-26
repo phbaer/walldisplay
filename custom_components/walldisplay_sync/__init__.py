@@ -662,6 +662,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 1, False,
             )
             return
+        # Failures echo it: the panel ignores answers to superseded requests.
+        requested_offset = 0
         try:
             request = json.loads(payload_text)
             if not isinstance(request, dict):
@@ -669,12 +671,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             content_type = request.get("media_content_type")
             content_id = request.get("media_content_id")
             offset = request.get("offset", 0)
+            if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 10000:
+                raise ValueError("Invalid browse offset")
+            requested_offset = offset
             if content_type is not None and (not isinstance(content_type, str) or len(content_type.encode("utf-8")) > 64):
                 raise ValueError("Invalid media content type")
             if content_id is not None and (not isinstance(content_id, str) or len(content_id.encode("utf-8")) > 256):
                 raise ValueError("Invalid media content ID")
-            if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 10000:
-                raise ValueError("Invalid browse offset")
             async def browse(kind: str | None, identifier: str | None) -> dict[str, Any]:
                 service_data: dict[str, Any] = {"entity_id": entity_id}
                 if kind:
@@ -707,14 +710,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass, f"{topic}/set/media/browse", _bounded_browse_json(response), 1, False,
             )
         except (ValueError, HomeAssistantError) as err:
-            response = {"title": "Media unavailable", "offset": 0, "total": 0,
+            response = {"title": "Media unavailable", "offset": requested_offset, "total": 0,
                         "items": [], "error": str(err)[:96]}
             await mqtt.async_publish(
                 hass, f"{topic}/set/media/browse", json.dumps(response, separators=(",", ":")), 1, False,
             )
         except Exception as err:  # noqa: BLE001 - report service failures to the panel.
             _LOGGER.debug("WallDisplay media browse failed: %s", type(err).__name__)
-            response = {"title": "Media unavailable", "offset": 0, "total": 0,
+            response = {"title": "Media unavailable", "offset": requested_offset, "total": 0,
                         "items": [], "error": "Unable to browse this media player"}
             await mqtt.async_publish(
                 hass, f"{topic}/set/media/browse", json.dumps(response, separators=(",", ":")), 1, False,

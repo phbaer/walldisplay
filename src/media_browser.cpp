@@ -720,12 +720,13 @@ private:
 
     void apply(const Page &page) {
         if (!open_ || request_ == Request::None) return;
+        /* A response to an earlier request; a failure echoes its offset too. */
+        if (page.offset != request_offset_) return;
         if (page.failed) {
             fail(request_ == Request::Replace ? "Couldn't open this folder" : "Couldn't load more");
             render();
             return;
         }
-        if (page.offset != request_offset_) return;  /* A stale response. */
         lv_timer_pause(timer_);
         const Request kind = request_;
         request_ = Request::None;
