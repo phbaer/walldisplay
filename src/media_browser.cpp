@@ -1,6 +1,7 @@
 #include "walldisplay/media_browser.h"
 
 #include "walldisplay/media_artwork.h"
+#include "walldisplay/media_index.h"
 #include "walldisplay/mqtt_receive.h"
 #include "walldisplay/panel_commands.h"
 #include "walldisplay/ui_actions.h"
@@ -13,6 +14,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <new>
 
 namespace {
@@ -37,6 +39,16 @@ constexpr int32_t kGridCover = MEDIA_THUMBNAIL_MAX_SIZE;
 constexpr int32_t kGridGap = 12;
 constexpr int32_t kGridSidePad = (UI_SCREEN_SIZE - (int32_t)kGridColumns * kGridCover - ((int32_t)kGridColumns - 1) * kGridGap) / 2;
 constexpr int32_t kGridTitleHeight = 46;
+/* Letter strip on the right of alphabetical folders. The covers move closer
+ * together to keep four columns beside it. */
+constexpr int32_t kIndexWidth = 36;
+constexpr int32_t kIndexPitchMax = 24;
+constexpr int32_t kIndexBubble = 72;
+constexpr int32_t kIndexGridGap = 6;
+constexpr int32_t kIndexGridPadLeft = 8;
+constexpr int32_t kIndexGridPadRight = UI_SCREEN_SIZE - kIndexWidth - kIndexGridPadLeft -
+                                       (int32_t)kGridColumns * kGridCover - ((int32_t)kGridColumns - 1) * kIndexGridGap;
+static_assert(kIndexGridPadRight >= 0, "Four covers must fit beside the letter strip");
 constexpr size_t kThumbnailStride = (size_t)MEDIA_THUMBNAIL_MAX_SIZE * MEDIA_THUMBNAIL_MAX_SIZE;
 
 struct Item {
@@ -59,6 +71,7 @@ struct Page {
     size_t count;
     size_t offset;
     size_t total;
+    media_index_t index;
     bool failed;
 };
 
@@ -159,6 +172,8 @@ bool parse_page(const char *text, Page *page) {
         page->thumbnail_base[0] = '\0';
     if (std::strncmp(page->thumbnail_base, "http://", 7) != 0 && std::strncmp(page->thumbnail_base, "https://", 8) != 0)
         page->thumbnail_base[0] = '\0';
+    /* Optional: an invalid index only hides the letter strip. */
+    if (valid) media_index_parse(cJSON_GetObjectItemCaseSensitive(root, "index"), page->total, &page->index);
     const cJSON *items = cJSON_GetObjectItemCaseSensitive(root, "items");
     const cJSON *error = cJSON_GetObjectItemCaseSensitive(root, "error");
     if (valid && cJSON_IsArray(items)) {
@@ -223,6 +238,7 @@ public:
         create_header();
         create_list();
         create_strip();
+        create_index();
 
         status_ = lv_label_create(panel_);
         lv_obj_set_width(status_, UI_SCREEN_SIZE - 64);
@@ -266,6 +282,7 @@ public:
             type_[0] = id_[0] = '\0';
             std::snprintf(title_, sizeof(title_), "Music library");
         }
+        forget_index();
         lv_obj_move_foreground(panel_);
         lv_obj_set_hidden(panel_, false);
         request(Request::Replace, 0, 0);
@@ -278,6 +295,7 @@ public:
         ++generation_;
         media_thumbnails_begin(generation_, "");
         count_ = 0;
+        lv_obj_set_hidden(bubble_, true);
         lv_obj_set_hidden(panel_, true);
         /* Return the thumbnail pool; the browser is used only occasionally. */
         for (auto &item : items_) item.thumbnail = nullptr;
@@ -451,16 +469,71 @@ private:
         lv_obj_add_event_cb(strip_play_, strip_play_cb, LV_EVENT_CLICKED, this);
     }
 
+    void create_index() {
+        index_strip_ = lv_obj_create(panel_);
+        lv_obj_remove_style_all(index_strip_);
+        lv_obj_set_size(index_strip_, kIndexWidth, kListHeight);
+        lv_obj_align(index_strip_, LV_ALIGN_TOP_RIGHT, 0, kHeaderHeight);
+        lv_obj_set_scrollable(index_strip_, false);
+        lv_obj_set_clickable(index_strip_, true);
+        for (const lv_event_code_t code : {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})
+            lv_obj_add_event_cb(index_strip_, index_cb, code, this);
+        for (auto &label : index_labels_) {
+            label = lv_label_create(index_strip_);
+            lv_obj_set_style_text_font(label, font_ui_13(), 0);
+            lv_obj_set_style_text_color(label, lv_color_hex(UI_COLOR_TEXT), 0);
+            lv_obj_set_clickable(label, false);
+        }
+
+        /* Shows the letter beside the finger that covers it. */
+        bubble_ = lv_obj_create(panel_);
+        style_panel(bubble_, UI_COLOR_ACCENT_FILL, 16);
+        lv_obj_set_size(bubble_, kIndexBubble, kIndexBubble);
+        lv_obj_set_scrollable(bubble_, false);
+        lv_obj_set_clickable(bubble_, false);
+        lv_obj_t *letter = lv_label_create(bubble_);
+        lv_obj_set_style_text_font(letter, font_ui_22(), 0);
+        lv_obj_set_style_text_color(letter, lv_color_hex(UI_COLOR_TEXT), 0);
+        lv_obj_center(letter);
+        lv_obj_set_hidden(bubble_, true);
+    }
+
     /* ---- Layout ---------------------------------------------------------- */
 
     size_t columns() const { return grid_ ? kGridColumns : 1; }
+    int32_t list_width() const { return UI_SCREEN_SIZE - (index_.count > 0 ? kIndexWidth : 0); }
+
+    /* A new folder: its first response brings the index, if it has one. */
+    void forget_index() {
+        index_.count = 0;
+        index_known_ = false;
+    }
+
+    void layout_index() {
+        if (index_.count == 0) return;
+        const int32_t fitting = kListHeight / static_cast<int32_t>(index_.count);
+        index_pitch_ = fitting < kIndexPitchMax ? fitting : kIndexPitchMax;
+        index_top_ = (kListHeight - index_pitch_ * static_cast<int32_t>(index_.count)) / 2;
+        const int32_t line = lv_font_get_line_height(font_ui_13());
+        for (size_t i = 0; i < MEDIA_INDEX_MAX; ++i) {
+            lv_obj_set_hidden(index_labels_[i], i >= index_.count);
+            if (i >= index_.count) continue;
+            lv_label_set_text(index_labels_[i], index_.entries[i].label);
+            lv_obj_align(index_labels_[i], LV_ALIGN_TOP_MID, 0,
+                         index_top_ + static_cast<int32_t>(i) * index_pitch_ + (index_pitch_ - line) / 2);
+        }
+    }
 
     void apply_mode() {
         thumbnail_size_ = grid_ ? kGridCover : kRowArt;
+        const bool indexed = index_.count > 0;
+        lv_obj_set_width(list_, list_width());
+        lv_obj_set_scrollbar_mode(list_, indexed ? LV_SCROLLBAR_MODE_OFF : LV_SCROLLBAR_MODE_AUTO);
         if (grid_) {
-            lv_obj_set_style_pad_hor(list_, kGridSidePad, 0);
+            lv_obj_set_style_pad_left(list_, indexed ? kIndexGridPadLeft : kGridSidePad, 0);
+            lv_obj_set_style_pad_right(list_, indexed ? kIndexGridPadRight : kGridSidePad, 0);
             lv_obj_set_style_pad_ver(list_, kGridGap, 0);
-            lv_obj_set_style_pad_column(list_, kGridGap, 0);
+            lv_obj_set_style_pad_column(list_, indexed ? kIndexGridGap : kGridGap, 0);
             lv_obj_set_style_pad_row(list_, kGridGap, 0);
         } else {
             lv_obj_set_style_pad_all(list_, 0, 0);
@@ -496,7 +569,7 @@ private:
                 lv_obj_set_style_bg_opa(cell.play, LV_OPA_TRANSP, 0);
                 lv_obj_align(cell.play, LV_ALIGN_RIGHT_MID, -40, 0);
                 lv_obj_align(cell.chevron, LV_ALIGN_RIGHT_MID, -16, 0);
-                lv_obj_set_size(cell.divider, UI_SCREEN_SIZE - kRowTextX, 1);
+                lv_obj_set_size(cell.divider, list_width() - kRowTextX, 1);
                 lv_obj_align(cell.divider, LV_ALIGN_BOTTOM_LEFT, kRowTextX, 0);
                 lv_obj_set_hidden(cell.divider, false);
             }
@@ -530,7 +603,7 @@ private:
             lv_label_set_text(cell.chevron, item.can_expand ? UI_ICON_CHEVRON_RIGHT : item.can_play ? UI_ICON_PLAY : "");
             lv_obj_set_hidden(cell.chevron, false);
             const int32_t trailing = separate_play ? 40 + UI_TOUCH_TARGET : 48;
-            lv_obj_set_width(cell.title, UI_SCREEN_SIZE - kRowTextX - trailing - 8);
+            lv_obj_set_width(cell.title, list_width() - kRowTextX - trailing - 8);
             lv_obj_align(cell.title, LV_ALIGN_LEFT_MID, kRowTextX, 0);
         }
         lv_obj_set_hidden(cell.root, false);
@@ -552,6 +625,8 @@ private:
         lv_label_set_text(status_, status);
         lv_obj_set_hidden(retry_, !replace_failed);
         lv_obj_set_hidden(list_, replacing || replace_failed);
+        /* Stays usable while a jump loads, so another letter can be chosen. */
+        lv_obj_set_hidden(index_strip_, index_.count == 0);
 
         for (size_t i = 0; i < kWindow; ++i) render_cell(i);
         const bool edge_error = error_ != nullptr && !replace_failed;
@@ -574,7 +649,7 @@ private:
         request_ = kind;
         request_offset_ = offset;
         error_ = nullptr;
-        if (panel_commands_media_browse(type_, id_, offset) == ESP_OK) {
+        if (panel_commands_media_browse(type_, id_, offset, kind == Request::Replace && !index_known_) == ESP_OK) {
             lv_timer_reset(timer_);
             lv_timer_resume(timer_);
         } else {
@@ -662,12 +737,18 @@ private:
             for (size_t i = 0; i < page.count; ++i) any_thumbnail |= page.items[i].has_thumbnail;
             thumbnails_ = pool_ != nullptr && page.thumbnail_base[0] != '\0' && any_thumbnail;
             grid_ = thumbnails_ && grid_class(page.children_class);
+            if (!index_known_) {
+                index_known_ = true;
+                index_ = page.index;
+                layout_index();
+            }
             apply_mode();
             media_thumbnails_begin(generation_, thumbnails_ ? page.thumbnail_base : "");
             replace_window(page);
             render();
             lv_obj_update_layout(list_);
-            if (restore_anchor_ > window_offset_) scroll_to_index(restore_anchor_, 0);
+            /* Below the "…" row when the folder has earlier items. */
+            if (window_offset_ > 0 || restore_anchor_ > 0) scroll_to_index(restore_anchor_, 0);
             else lv_obj_scroll_to_y(list_, 0, LV_ANIM_OFF);
             request_thumbnails(0, count_);
         } else if (kind == Request::Append) {
@@ -728,7 +809,24 @@ private:
         std::snprintf(type_, sizeof(type_), "%s", item.type);
         std::snprintf(id_, sizeof(id_), "%s", item.id);
         std::snprintf(title_, sizeof(title_), "%s", item.title);
+        forget_index();
         request(Request::Replace, 0, 0);
+    }
+
+    void jump_to_letter(size_t letter) {
+        if (letter >= index_.count) return;
+        const size_t target = index_.entries[letter].offset;
+        const size_t loaded_end = window_offset_ + count_;
+        const bool list_visible = request_ != Request::Replace && !(error_ != nullptr && error_request_ == Request::Replace);
+        /* Scroll when a full screen from the letter on is loaded already. */
+        if (list_visible && target >= window_offset_ && target < loaded_end &&
+            (loaded_end - target >= (grid_ ? 3 * kGridColumns : kPageMax) || loaded_end >= total_)) {
+            scroll_to_index(target, 0);
+            return;
+        }
+        /* Only the offset differs from a pending request for this folder, so
+         * apply() ignores that request's late response. */
+        request(Request::Replace, target / columns() * columns(), target);
     }
 
     void play_item(size_t index) {
@@ -771,6 +869,7 @@ private:
         std::snprintf(browser->type_, sizeof(browser->type_), "%s", parent.type);
         std::snprintf(browser->id_, sizeof(browser->id_), "%s", parent.id);
         std::snprintf(browser->title_, sizeof(browser->title_), "%s", parent.title);
+        browser->forget_index();
         /* Reload the page holding the remembered item, aligned to grid rows. */
         const size_t aligned = parent.anchor / kPageMax * kPageMax;
         browser->request(Request::Replace, aligned, parent.anchor);
@@ -787,6 +886,36 @@ private:
         MediaBrowser *browser = self(event);
         if (browser->error_ == nullptr || browser->request_ != Request::None) return;
         browser->request(browser->error_request_, browser->request_offset_, 0);
+    }
+
+    /* Slide along the letters and let go to jump: each jump is a request to
+     * Home Assistant, so passing letters are only shown. */
+    static void index_cb(lv_event_t *event) {
+        MediaBrowser *browser = self(event);
+        const lv_event_code_t code = lv_event_get_code(event);
+        lv_indev_t *input = lv_indev_active();
+        if (code == LV_EVENT_PRESS_LOST || input == nullptr || browser->index_.count == 0) {
+            lv_obj_set_hidden(browser->bubble_, true);
+            return;
+        }
+        lv_point_t point;
+        lv_area_t strip;
+        lv_indev_get_point(input, &point);
+        lv_obj_get_coords(browser->index_strip_, &strip);
+        const size_t letter = media_index_hit(browser->index_.count, point.y - strip.y1,
+                                              browser->index_top_, browser->index_pitch_);
+        if (code == LV_EVENT_RELEASED) {
+            lv_obj_set_hidden(browser->bubble_, true);
+            browser->jump_to_letter(letter);
+            return;
+        }
+        if (code == LV_EVENT_PRESSING && letter == browser->bubble_letter_) return;
+        browser->bubble_letter_ = letter;
+        lv_label_set_text(lv_obj_get_child(browser->bubble_, 0), browser->index_.entries[letter].label);
+        const int32_t center = browser->index_top_ + static_cast<int32_t>(letter) * browser->index_pitch_ + browser->index_pitch_ / 2;
+        lv_obj_align(browser->bubble_, LV_ALIGN_TOP_RIGHT, -(kIndexWidth + 16),
+                     kHeaderHeight + LV_CLAMP(0, center - kIndexBubble / 2, kListHeight - kIndexBubble));
+        lv_obj_set_hidden(browser->bubble_, false);
     }
 
     static void scroll_cb(lv_event_t *event) { self(event)->maybe_load_more(); }
@@ -813,7 +942,15 @@ private:
     lv_obj_t *retry_ = nullptr;
     lv_obj_t *strip_label_ = nullptr;
     lv_obj_t *strip_play_ = nullptr;
+    lv_obj_t *index_strip_ = nullptr;
+    lv_obj_t *index_labels_[MEDIA_INDEX_MAX]{};
+    lv_obj_t *bubble_ = nullptr;
     lv_timer_t *timer_ = nullptr;
+    media_index_t index_{};
+    bool index_known_ = false;
+    int32_t index_top_ = 0;
+    int32_t index_pitch_ = kIndexPitchMax;
+    size_t bubble_letter_ = 0;
     Cell cells_[kWindow]{};
     Item items_[kWindow]{};
     Item scratch_[kWindow]{};  /* Rotation space; too large for the LVGL task stack. */

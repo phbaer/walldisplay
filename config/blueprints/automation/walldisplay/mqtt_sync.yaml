@@ -1861,6 +1861,55 @@ actions:
                         {%- if children_class is string and 0 < children_class | length <= 23 -%}
                           {%- set header = dict(header, children_media_class=children_class) -%}
                         {%- endif -%}
+                        {#- Letter index for the quick jump strip, only on request. Same rules as
+                            browse_index.py in the integration: sorted by first word, else by any
+                            word (surnames), else left out. -#}
+                        {%- if request.get('index') is true and available.items | length >= 20 -%}
+                          {%- set labels = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ…' -%}
+                          {%- set groups = ['0123456789', 'AÀÁÂÃÄÅĀĂĄÆ', 'B', 'CÇĆĈĊČ', 'DĎĐÐ', 'EÈÉÊËĒĔĖĘĚ', 'F', 'GĜĞĠĢ', 'HĤĦ',
+                                            'IÌÍÎÏĨĪĬĮİ', 'JĴ', 'KĶ', 'LĹĻĽĿŁ', 'M', 'NÑŃŅŇ', 'OÒÓÔÕÖØŌŎŐŒ', 'P', 'Q',
+                                            'RŔŖŘ', 'SŚŜŞŠȘ', 'TŢŤŦȚÞ', 'UÙÚÛÜŨŪŬŮŰŲ', 'V', 'WŴ', 'X', 'YÝŶŸ', 'ZŹŻŽ'] -%}
+                          {%- set letters = namespace(ranks={}, index=[], done=false) -%}
+                          {%- for group in groups -%}
+                            {%- set rank = loop.index0 -%}
+                            {%- for character in group -%}
+                              {%- set letters.ranks = dict(letters.ranks, **{character: rank}) -%}
+                            {%- endfor -%}
+                          {%- endfor -%}
+                          {%- for any_word in [false, true] -%}
+                          {%- if not letters.done -%}
+                            {%- set sorted = namespace(lengths=[0] * 28, runs=[[]] * 28) -%}
+                            {%- for item in available.items -%}
+                              {%- set position = loop.index0 -%}
+                              {%- set words = item.title | upper | regex_findall("[^\\W_][\\w'’]*") -%}
+                              {%- if not any_word -%}
+                                {%- set words = words[1:2] if words | length > 1 and words[0] in ['THE', 'EL', 'LA', 'LOS', 'LAS', 'LE', 'LES'] else words[:1] -%}
+                              {%- endif -%}
+                              {%- set lengths = sorted.lengths -%}
+                              {%- set runs = sorted.runs -%}
+                              {%- for word in words or ['0'] -%}
+                                {%- set rank = letters.ranks.get(word[0], 27) -%}
+                                {%- set length = lengths[:rank + 1] | max -%}
+                                {#- Of equally long runs take the last letter: it starts earlier. -#}
+                                {%- set run = runs[rank - (lengths[:rank + 1] | reverse | list).index(length)] -%}
+                                {%- if not run or run[-1][0] != labels[rank] -%}
+                                  {%- set run = run + [[labels[rank], position]] -%}
+                                {%- endif -%}
+                                {%- set sorted.lengths = sorted.lengths[:rank] + [length + 1] + sorted.lengths[rank + 1:] -%}
+                                {%- set sorted.runs = sorted.runs[:rank] + [run] + sorted.runs[rank + 1:] -%}
+                              {%- endfor -%}
+                            {%- endfor -%}
+                            {%- set longest = sorted.lengths | max -%}
+                            {%- if longest * 100 >= 90 * available.items | length -%}
+                              {%- set letters.index = sorted.runs[sorted.lengths.index(longest)] -%}
+                              {%- set letters.done = true -%}
+                            {%- endif -%}
+                            {%- endif -%}
+                          {%- endfor -%}
+                          {%- if letters.index | length > 1 -%}
+                            {%- set header = dict(header, index=letters.index) -%}
+                          {%- endif -%}
+                        {%- endif -%}
                         {%- set result = namespace(items=[], full=false) -%}
                         {%- for item in available.items[offset:offset + 8] -%}
                           {%- set trial = dict(header, items=result.items + [item]) -%}

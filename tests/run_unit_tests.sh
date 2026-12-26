@@ -38,6 +38,11 @@ cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Iinclude \
     managed_components/espressif__cjson/cJSON/cJSON.c -lm -o "$test_binary"
 "$test_binary"
 cc -std=c11 -Wall -Wextra -Werror -Iinclude \
+    -Imanaged_components/espressif__cjson/cJSON \
+    src/media_index.c managed_components/espressif__cjson/cJSON/cJSON.c \
+    tests/test_media_index.c -lm -o "$test_binary"
+"$test_binary"
+cc -std=c11 -Wall -Wextra -Werror -Iinclude \
     src/ui_symbols.c tests/test_ui_symbols.c -o "$test_binary"
 "$test_binary"
 

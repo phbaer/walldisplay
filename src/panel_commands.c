@@ -7,14 +7,15 @@
 #include <string.h>
 
 static esp_err_t publish_media_payload(const char *command, const char *type,
-                                       const char *id, size_t offset) {
+                                       const char *id, size_t offset, bool index) {
     if (command == NULL || (type != NULL && strlen(type) > 64) ||
         (id != NULL && strlen(id) > 256)) return ESP_ERR_INVALID_ARG;
     cJSON *root = cJSON_CreateObject();
     if (root == NULL) return ESP_ERR_NO_MEM;
     if ((type != NULL && type[0] != '\0' && cJSON_AddStringToObject(root, "media_content_type", type) == NULL) ||
         (id != NULL && id[0] != '\0' && cJSON_AddStringToObject(root, "media_content_id", id) == NULL) ||
-        (strcmp(command, "browse") == 0 && cJSON_AddNumberToObject(root, "offset", (double)offset) == NULL)) {
+        (strcmp(command, "browse") == 0 && cJSON_AddNumberToObject(root, "offset", (double)offset) == NULL) ||
+        (index && cJSON_AddTrueToObject(root, "index") == NULL)) {
         cJSON_Delete(root);
         return ESP_ERR_NO_MEM;
     }
@@ -31,13 +32,13 @@ static esp_err_t publish_media_payload(const char *command, const char *type,
     return result;
 }
 
-esp_err_t panel_commands_media_browse(const char *type, const char *id, size_t offset) {
-    return publish_media_payload("browse", type, id, offset);
+esp_err_t panel_commands_media_browse(const char *type, const char *id, size_t offset, bool index) {
+    return publish_media_payload("browse", type, id, offset, index);
 }
 
 esp_err_t panel_commands_media_play(const char *type, const char *id) {
     if (type == NULL || type[0] == '\0' || id == NULL || id[0] == '\0') return ESP_ERR_INVALID_ARG;
-    return publish_media_payload("play", type, id, 0);
+    return publish_media_payload("play", type, id, 0, false);
 }
 esp_err_t panel_commands_handle(ui_action_t action, void *context) {
     (void)context;

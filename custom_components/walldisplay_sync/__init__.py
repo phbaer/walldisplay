@@ -48,6 +48,7 @@ from .const import (
     FAVORITES_BROWSE_ID,
     RETIRED_FAVORITE_COUNT,
 )
+from .browse_index import letter_index
 from .pages import GRID_COUNT, layout_payload, grid_configured, grid_payload
 from .symbols import AUTO_SYMBOL, chip_symbol, symbol_name
 from .sync_jobs import publish_independently
@@ -249,11 +250,12 @@ def _media_class(value: Any) -> str:
     return value if isinstance(value, str) and 0 < len(value) <= 23 and value.isascii() else ""
 
 
-def _browse_items(tree: dict[str, Any], offset: int) -> tuple[dict[str, Any], list[str]]:
+def _browse_items(tree: dict[str, Any], offset: int, index: bool = False) -> tuple[dict[str, Any], list[str]]:
     """Convert Home Assistant BrowseMedia into the bounded panel wire format.
 
     Also returns the thumbnail source of every available item (an empty string
-    when it has none), indexed like the panel's absolute item positions.
+    when it has none), indexed like the panel's absolute item positions. The
+    letter index of an alphabetical folder is added only when `index` is set.
     """
     children = tree.get("children", [])
     if not isinstance(children, list):
@@ -296,6 +298,8 @@ def _browse_items(tree: dict[str, Any], offset: int) -> tuple[dict[str, Any], li
     }
     if children_class := _media_class(tree.get("children_media_class")):
         payload["children_media_class"] = children_class
+    if index and (letters := letter_index([entry["title"] for entry in available])):
+        payload["index"] = letters
     return payload, thumbnails
 
 
@@ -697,7 +701,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if not content_type and not content_id:
                     # Favourites have their own button on the panel.
                     tree = _without_favorites(tree)
-            response, sources = _browse_items(tree, offset)
+            response, sources = _browse_items(tree, offset, request.get("index") is True)
             _add_thumbnails(response, sources, f"{content_type or ''}\0{content_id or ''}")
             await mqtt.async_publish(
                 hass, f"{topic}/set/media/browse", _bounded_browse_json(response), 1, False,
