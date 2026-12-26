@@ -1,3 +1,4 @@
+from contextlib import redirect_stderr
 import importlib.util
 import io
 import json
@@ -5,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 import zipfile
 
 spec = importlib.util.spec_from_file_location(
@@ -80,6 +82,23 @@ class PreviewArtifactTests(unittest.TestCase):
         with patch.object(preview, "request_bytes", return_value=json.dumps(payload).encode()):
             artifact = preview.find_artifact("https://git.baer.one", "phbaer/walldisplay", "token", 42)
         self.assertEqual(artifact["name"], "ota-preview-input-42-2")
+
+    def test_reports_request_failures_while_waiting(self):
+        arguments = ["prepare", "--server", "https://git.baer.one", "--repo", "phbaer/walldisplay",
+                     "--pr-number", "30", "--source-sha", "a" * 40]
+        failures = [URLError("runner has no network"), TimeoutError("timed out"),
+                    HTTPError("https://git.baer.one", 502, "Bad Gateway", None, None),
+                    {"id": 7, "status": "failure"}]
+        output = io.StringIO()
+        with patch("sys.argv", arguments), patch.dict("os.environ", {"FORGEJO_TOKEN": "secret-token"}), \
+                patch.object(preview, "find_run", side_effect=failures), \
+                patch.object(preview.time, "sleep"), redirect_stderr(output):
+            with self.assertRaisesRegex(SystemExit, "status failure"):
+                preview.main()
+        log = output.getvalue()
+        for expected in ("runner has no network", "TimeoutError", "HTTP 502", "run 7 has status failure"):
+            self.assertIn(expected, log)
+        self.assertNotIn("secret-token", log)
 
 
 if __name__ == "__main__":
