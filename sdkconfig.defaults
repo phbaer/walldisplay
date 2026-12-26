@@ -10,6 +10,8 @@ CONFIG_SPIRAM_XIP_FROM_PSRAM=y
 CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y
 CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# Restart on a stack buffer overflow instead of continuing with corrupt data.
+CONFIG_COMPILER_STACK_CHECK_MODE_NORM=y
 # A recurring VSYNC restart is a visible flash and is not a substitute for
 # sufficient PSRAM bandwidth. The lower clock and tuned bounce path provide
 # the normal-mode margin instead.
