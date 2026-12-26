@@ -35,7 +35,6 @@ from .const import (
     CONF_WIND_SPEED_ENTITY,
     CONF_RAINFALL_ENTITY,
     CONF_IRRADIANCE_ENTITY,
-    DOMAIN,
     FOOTER_BUTTON_COUNT,
     RETIRED_FAVORITE_COUNT,
     chip_icon_key,
@@ -222,8 +221,8 @@ def _display_schema(defaults: dict[str, object]) -> vol.Schema:
     """Clock format and the screen saver."""
     return _form_schema({
         vol.Optional(CONF_TIME_FORMAT, default=defaults.get(CONF_TIME_FORMAT, "24h")): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=[{"value": "24h", "label": "24-hour (13:45)"},
-                                                   {"value": "12h", "label": "12-hour (1:45 PM)"}])
+            selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value="24h", label="24-hour (13:45)"),
+                                                   selector.SelectOptionDict(value="12h", label="12-hour (1:45 PM)")])
         ),
         vol.Optional(CONF_DIM_AFTER, default=defaults.get(CONF_DIM_AFTER, 300)): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
         vol.Optional(CONF_SCREEN_OFF_AFTER, default=defaults.get(CONF_SCREEN_OFF_AFTER, 600)): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),

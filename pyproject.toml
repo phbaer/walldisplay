@@ -10,3 +10,29 @@ dependencies = [
     "pytest>=9.1.1",
     "voluptuous-serialize>=2.7.0",
 ]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "ruff>=0.14.0",
+]
+
+[tool.ruff]
+line-length = 120
+# A generated copy of custom_components/walldisplay_sync.
+extend-exclude = ["config/custom_components"]
+
+[tool.ruff.lint]
+# Defects only: syntax errors, undefined or unused names, and likely bugs.
+select = ["E9", "F", "B"]
+
+[tool.mypy]
+files = ["custom_components/walldisplay_sync"]
+follow_imports = "silent"
+ignore_missing_imports = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# Home Assistant replaces voluptuous with probatio when it is imported.
+module = "voluptuous.*"
+follow_imports = "skip"

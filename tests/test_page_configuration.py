@@ -129,7 +129,7 @@ class PageConfigurationTests(unittest.TestCase):
         inputs = {name: spec for section in blueprint["blueprint"]["input"].values()
                   for name, spec in (section["input"].items() if "input" in section else [])}
         self.assertEqual(set(inputs), {name for section in blueprint["blueprint"]["input"].values() for name in section.get("input", {})})
-        for name, spec in inputs.items():
+        for spec in inputs.values():
             if "selector" in spec:
                 selector.validate_selector(spec["selector"])
         defaults = {key: spec.get("default", "") for key, spec in inputs.items()}

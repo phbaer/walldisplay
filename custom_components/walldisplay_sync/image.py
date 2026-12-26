@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from io import BytesIO
-from ipaddress import ip_address, ip_network
+from ipaddress import IPv6Address, ip_address, ip_network
 import json
 import re
 
@@ -38,7 +38,7 @@ def _host(value: str) -> str | None:
         return None
     if ip.is_loopback or ip.is_unspecified or ip.is_multicast or ip.is_link_local:
         return None
-    if ip.version == 6:
+    if isinstance(ip, IPv6Address):
         if ip.scope_id is not None:
             return None
         # A link-local zone belongs to the HA host, not the panel. Accept only
@@ -64,9 +64,9 @@ class WallDisplayScreenshot(ImageEntity):
         super().__init__(hass)
         self._runtime = runtime
         self._token = token
-        self._hosts = ()
+        self._hosts: tuple[str, ...] = ()
         self._name = None
-        self._image = None
+        self._image: bytes | None = None
         self._online = False
         self._generation = 0
         self._fetched_generation = -1

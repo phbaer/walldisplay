@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
-from homeassistant.core import HomeAssistant  # Initialize HA validation before other imports.
+from homeassistant.core import HomeAssistant  # noqa: F401 - Initialize HA validation before other imports.
 from aiohttp import ClientError
 from PIL import Image, UnidentifiedImageError
 from PIL.JpegImagePlugin import JpegImageFile

@@ -5,31 +5,14 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .pages import GRID_COUNT, PAGE_NAMES, layout_payload
+from .pages import GRID_COUNT, layout_payload
 
 from .const import (
     CHIP_COUNT,
-    CONF_CHIP_ALERT_COLOR,
-    CONF_CHIP_NEUTRAL_COLOR,
-    CONF_CHIP_OK_COLOR,
-    CONF_CHIP_WARN_COLOR,
-    CONF_DIM_AFTER,
-    CONF_DIM_BRIGHTNESS,
-    CONF_MEDIA_ENTITY,
-    CONF_MEDIA_POWER_SWITCH,
     CONF_PANEL_NAME,
     CONF_PANEL_TOPIC,
-    CONF_SCREEN_OFF_AFTER,
-    CONF_TIME_FORMAT,
     CONF_UPDATE_API_URL,
     CONF_UPDATE_PREVIEWS,
-    CONF_WEATHER_ENTITY,
-    CONF_TEMPERATURE_ENTITY,
-    CONF_HUMIDITY_ENTITY,
-    CONF_PRESSURE_ENTITY,
-    CONF_WIND_SPEED_ENTITY,
-    CONF_RAINFALL_ENTITY,
-    CONF_IRRADIANCE_ENTITY,
     DOMAIN,
     FOOTER_BUTTON_COUNT,
     chip_sensor_key,
@@ -44,10 +27,10 @@ from .runtime import panel_device_identifiers
 from .configuration import (
     _basic_schema, _display_schema, _display_form_schema, _count_schema, _chip_schema, _chip_form_schema,
     _footer_schema, _footer_form_schema, _footer_configured, _configured_count, _clear_unselected,
-    _pages_schema, _pages_form_schema, _grid_schema, _grid_form_schema, _flatten,
+    _pages_form_schema, _grid_schema, _grid_form_schema, _flatten,
     _weather_schema, _weather_form_schema, _screenshots_schema,
     _updates_form_schema, _update_api_url, _screenshot_token, _complete_config, _merge_form, migrate_configuration,
-    _panel_hostname, _hostname_from_display_name,
+    _hostname_from_display_name,
 )
 
 # Menu order follows the panel from top to bottom, then the maintenance steps.

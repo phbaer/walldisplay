@@ -51,10 +51,11 @@ def chip_color(value: float | None, thresholds: tuple[object, object, object, ob
     """
     def crossed(limit: object, above: bool) -> bool:
         if isinstance(limit, bool) or not isinstance(limit, (int, float)): return False
-        return value > limit if above else value < limit
+        return reading > limit if above else reading < limit
 
     alert_above, warn_above, warn_below, alert_below = thresholds
     if value is None: return colors["neutral"]
+    reading = value
     if crossed(alert_above, True) or crossed(alert_below, False): return colors["alert"]
     if crossed(warn_above, True) or crossed(warn_below, False): return colors["warn"]
     return colors["ok"]

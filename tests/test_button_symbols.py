@@ -8,6 +8,7 @@ import yaml
 from homeassistant.helpers import config_validation as cv
 # The converter Home Assistant uses to send forms to the frontend.
 from probatio import to_field_list
+import voluptuous as vol
 
 from custom_components.walldisplay_sync import configuration as conf
 from custom_components.walldisplay_sync.config_flow import MENU_OPTIONS, SETUP_MENU_OPTIONS, WallDisplayConfigFlow
@@ -62,7 +63,7 @@ class SymbolListTests(unittest.TestCase):
     def test_configuration_normalizes_and_rejects_symbols(self):
         data = conf._complete_config({"panel_topic": "panel/test", "grid1_icon": "", "footer2_icon": "music"})
         self.assertEqual((data["grid1_icon"], data["footer2_icon"], data["grid3_icon"]), (NO_SYMBOL, "music", NO_SYMBOL))
-        with self.assertRaises(Exception):
+        with self.assertRaises(vol.Invalid):
             conf._complete_config({"panel_topic": "panel/test", "grid1_icon": "rocket"})
 
 
@@ -84,9 +85,9 @@ class ChipSymbolTests(unittest.TestCase):
     def test_configuration_defaults_to_the_sensor_type(self):
         data = conf._complete_config({"panel_topic": "panel/test", "chip2_icon": "", "chip3_icon": "gauge"})
         self.assertEqual((data["chip1_icon"], data["chip2_icon"], data["chip3_icon"]), (AUTO_SYMBOL, NO_SYMBOL, "gauge"))
-        with self.assertRaises(Exception):
+        with self.assertRaises(vol.Invalid):
             conf._complete_config({"panel_topic": "panel/test", "chip1_icon": "rocket"})
-        with self.assertRaises(Exception):
+        with self.assertRaises(vol.Invalid):
             conf._complete_config({"panel_topic": "panel/test", "grid1_icon": AUTO_SYMBOL})
 
     def test_docs_list_the_device_class_symbols(self):
@@ -108,7 +109,7 @@ class ChipSymbolTests(unittest.TestCase):
         classes = {"sensor.temp": "temperature", "sensor.cost": "monetary", "sensor.raw": None}
         for payload in payloads:
             template = jinja2.Environment().from_string(payload)
-            render = lambda sensor, icon: template.render(
+            render = lambda sensor, icon, template=template: template.render(
                 chip1_sensor=sensor, chip1_icon=icon, chip_device_class_symbols=DEVICE_CLASS_SYMBOLS,
                 state_attr=lambda entity, attribute: classes.get(entity))
             self.assertEqual(render("sensor.temp", AUTO_SYMBOL), "thermometer")

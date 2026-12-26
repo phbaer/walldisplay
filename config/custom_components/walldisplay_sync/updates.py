@@ -6,7 +6,7 @@ import logging
 import re
 from typing import Any
 
-from aiohttp import ClientError
+from aiohttp import ClientError, ClientTimeout
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -92,7 +92,7 @@ async def async_latest_release(hass, api_url: str, previews: bool = False) -> Fi
         return None
     session = async_get_clientsession(hass)
     try:
-        async with session.get(api_url, timeout=15, headers={"Accept": "application/json"}) as response:
+        async with session.get(api_url, timeout=ClientTimeout(total=15), headers={"Accept": "application/json"}) as response:
             if response.status != 200:
                 _LOGGER.debug("Firmware release API returned HTTP %s", response.status)
                 return None

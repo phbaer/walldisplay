@@ -102,10 +102,10 @@ def _jpeg(data: bytes) -> bytes:
         # Decode in full first. thumbnail() on a JPEG that is still undecoded asks
         # for scaled decoding, which overflows a buffer in Pillow before 13.0
         # (CVE-2026-112403) when a crafted file ignores the request.
-        image = image.convert("RGB")
-        image.thumbnail((480, 480))
+        rgb = image.convert("RGB")
+        rgb.thumbnail((480, 480))
         output = BytesIO()
-        image.save(output, "JPEG", quality=85, optimize=True)
+        rgb.save(output, "JPEG", quality=85, optimize=True)
         return output.getvalue()
 
 

@@ -14,7 +14,6 @@ from custom_components.walldisplay_sync.updates import (
 
 class FirmwareUpdateTests(unittest.TestCase):
     def test_repair_translation_uses_one_description_form(self):
-        import json
         from pathlib import Path
 
         root = Path(__file__).parents[1] / "custom_components/walldisplay_sync"

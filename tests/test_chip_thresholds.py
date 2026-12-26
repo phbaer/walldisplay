@@ -2,8 +2,9 @@
 from pathlib import Path
 import unittest
 
-from homeassistant.core import HomeAssistant  # Initialize HA validation before other imports.
+from homeassistant.core import HomeAssistant  # noqa: F401 - Initialize HA validation before other imports.
 from jinja2 import Environment
+import voluptuous as vol
 import yaml
 
 from custom_components.walldisplay_sync.configuration import (
@@ -52,7 +53,7 @@ def blueprint_colors(reading, thresholds):
     environment = Environment()
     environment.filters["float"] = to_float
     names = ("alert_above", "warn_above", "warn_below", "alert_below")
-    variables = {f"chip1_{name}": value for name, value in zip(names, thresholds)}
+    variables = {f"chip1_{name}": value for name, value in zip(names, thresholds, strict=True)}
     return {environment.from_string(template).render(
         states=lambda entity: reading, chip1_sensor="sensor.room", chip_ok_color="ok", chip_warn_color="warn",
         chip_alert_color="alert", chip_neutral_color="neutral", **variables).strip() for template in chip_color_templates(1)}
@@ -92,7 +93,7 @@ class ChipConfigurationTests(unittest.TestCase):
     def test_yaml_accepts_blank_and_numeric_limits(self):
         data = _complete_config(minimal(chip1_warn_below=None, chip1_alert_below="", chip1_warn_above="24.5"))
         self.assertEqual((data["chip1_warn_below"], data["chip1_alert_below"], data["chip1_warn_above"]), ("", "", 24.5))
-        with self.assertRaises(Exception):
+        with self.assertRaises(vol.Invalid):
             _complete_config(minimal(chip1_warn_above="warm"))
 
     def test_clearing_a_form_box_disables_the_limit(self):

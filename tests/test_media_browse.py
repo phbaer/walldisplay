@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from homeassistant.core import HomeAssistant  # Initialize HA validation before other imports.
+from homeassistant.core import HomeAssistant  # noqa: F401 - Initialize HA validation before other imports.
 from jinja2 import Environment
 from PIL import Image
 import yaml

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unittest
 
-from homeassistant.core import HomeAssistant  # Initialize HA validation before other imports.
+from homeassistant.core import HomeAssistant  # noqa: F401 - Initialize HA validation before other imports.
 from jinja2 import Environment
 import yaml
 
@@ -96,8 +96,9 @@ class TrendDayStartTests(unittest.TestCase):
         self.assertIsNone(_trend_day_start(["not a time", NOW.isoformat()], MIDNIGHT))
 
 
-def hourly_forecast(count, start=NOW.replace(minute=0)):
+def hourly_forecast(count, start=None):
     """Hourly forecast entries from the current hour, as weather.get_forecasts returns them."""
+    start = start or NOW.replace(minute=0)
     return [{"datetime": (start + timedelta(hours=i)).isoformat(), "temperature": 9.0 - i * 0.5,
              "precipitation": i * 0.1, "pressure": 1010.0 + i} for i in range(count)]
 
@@ -135,7 +136,7 @@ class TrendForecastTests(unittest.TestCase):
 
 def rain_statistics(history, key, values):
     """Hourly rain statistics for the trend hours, keyed like Recorder's change or mean."""
-    return [{"start": item["start"], key: value} for item, value in zip(history, values)]
+    return [{"start": item["start"], key: value} for item, value in zip(history, values, strict=True)]
 
 
 class RainHistoryTests(unittest.TestCase):
