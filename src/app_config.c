@@ -288,8 +288,8 @@ static esp_err_t set_portal_config_locked(const char *ssid, const char *wifi_pas
     for (size_t i = 0; i < uri_len; ++i) if ((unsigned char)mqtt_uri[i] < 0x20 || mqtt_uri[i] == 0x7f) return ESP_ERR_INVALID_ARG;
     for (size_t i = 0; i < user_len; ++i) if ((unsigned char)mqtt_username[i] < 0x20 || mqtt_username[i] == 0x7f) return ESP_ERR_INVALID_ARG;
     for (size_t i = 0; i < mqtt_pass_len; ++i) if ((unsigned char)mqtt_password[i] < 0x20 || mqtt_password[i] == 0x7f) return ESP_ERR_INVALID_ARG;
-    for (size_t i = 0; i < prefix_len; ++i) if ((unsigned char)discovery_prefix[i] < 0x21 || discovery_prefix[i] == '#') return ESP_ERR_INVALID_ARG;
-    for (size_t i = 0; i < topic_len; ++i) if ((unsigned char)base_topic[i] < 0x21 || base_topic[i] == '#') return ESP_ERR_INVALID_ARG;
+    for (size_t i = 0; i < prefix_len; ++i) if ((unsigned char)discovery_prefix[i] < 0x21 || discovery_prefix[i] == '#' || discovery_prefix[i] == '+') return ESP_ERR_INVALID_ARG;
+    for (size_t i = 0; i < topic_len; ++i) if ((unsigned char)base_topic[i] < 0x21 || base_topic[i] == '#' || base_topic[i] == '+') return ESP_ERR_INVALID_ARG;
     for (size_t i = 0; i < token_len; ++i) if (!isalnum((unsigned char)screenshot_token[i])) return ESP_ERR_INVALID_ARG;
     if (token_len != 0 && token_len < 32) return ESP_ERR_INVALID_ARG;
     if (ca_len != 0 && (strstr(mqtt_ca_certificate, "-----BEGIN CERTIFICATE-----") == NULL ||

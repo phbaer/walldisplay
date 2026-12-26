@@ -31,13 +31,17 @@ esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *out, size_t *size) 
 }
 esp_err_t nvs_get_u8(nvs_handle_t h, const char *key, uint8_t *value) { (void)h; (void)key; (void)value; return ESP_ERR_NVS_NOT_FOUND; }
 esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *value) {
-    (void)h; assert(!strcmp(key,"pages")); strcpy(pending,value); ++writes; return ESP_OK;
+    (void)h; if (strcmp(key,"pages")) return ESP_OK; strcpy(pending,value); ++writes; return ESP_OK;
 }
 esp_err_t nvs_set_u8(nvs_handle_t h, const char *key, uint8_t value) { (void)h; (void)key; (void)value; return ESP_OK; }
 esp_err_t nvs_erase_all(nvs_handle_t h) { (void)h; pending[0] = 0; return ESP_OK; }
 esp_err_t nvs_erase_key(nvs_handle_t h, const char *key) { (void)h; (void)key; return ESP_OK; }
 esp_err_t nvs_commit(nvs_handle_t h) { (void)h; if (fail_commit) return ESP_FAIL; strcpy(saved,pending); return ESP_OK; }
 void nvs_close(nvs_handle_t h) { (void)h; pending[0]=0; }
+static esp_err_t save_portal(const char *discovery_prefix, const char *base_topic) {
+    return app_config_set_portal_config("wifi", "password", "Panel", "mqtt://broker", "", "", false,
+                                        discovery_prefix, base_topic, "", "");
+}
 int main(void) {
     const char *buttons="{\"pages\":[\"buttons\"],\"default_page\":\"buttons\"}";
     assert(app_config_init()==ESP_OK);
@@ -52,4 +56,10 @@ int main(void) {
     s_initialized=false;
     assert(app_config_init()==ESP_OK && app_config_get()->default_page==APP_DEFAULT_PAGE_BUTTONS);
     assert(app_config_set_pages("invalid")==ESP_ERR_INVALID_ARG);
+    fail_commit=false;
+    /* Brokers disconnect a client that publishes to a topic with a wildcard. */
+    assert(save_portal("home+assistant","panel/x")==ESP_ERR_INVALID_ARG);
+    assert(save_portal("homeassistant/#","panel/x")==ESP_ERR_INVALID_ARG);
+    assert(save_portal("homeassistant","panel/+")==ESP_ERR_INVALID_ARG);
+    assert(save_portal("homeassistant","panel/x")==ESP_OK);
 }
