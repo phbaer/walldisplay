@@ -187,8 +187,102 @@ jobs:
           if-no-files-found: error
           retention-days: 2
 
+  # Compiles third-party components and installs packages, so it does not get
+  # the signing key: it hands the unsigned image to the release job below.
+  release-build:
+    if: ${{ (forgejo.event_name == 'push' && startsWith(forgejo.ref, 'refs/tags/v') && !contains(forgejo.ref, '-pr.')) || (forgejo.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+    runs-on: node
+    outputs:
+      input: ${{ steps.artifact.outputs.input }}
+      notes: ${{ steps.artifact.outputs.notes }}
+    container:
+      image: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install action runtime
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends nodejs
+      - uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.release_tag || forgejo.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Trust checkout in build container
+        env:
+          CHECKOUT_WORKSPACE: ${{ forgejo.workspace }}
+        run: git config --global --add safe.directory "$CHECKOUT_WORKSPACE"
+      - name: Synchronize project version
+        run: python tools/sync_project_version.py --check
+      - name: Select version and verify source
+        id: release
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+          EVENT_REF: ${{ forgejo.ref }}
+          DEFAULT_BRANCH: ${{ forgejo.event.repository.default_branch }}
+        run: |
+          tag="${REQUESTED_TAG:-${EVENT_REF#refs/tags/}}"
+          git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH" || {
+            echo "Firmware release tags must point to a commit on $DEFAULT_BRANCH" >&2
+            exit 1
+          }
+          python tools/firmware_release.py select --tag "$tag" --output "$FORGEJO_OUTPUT"
+      - name: Build and verify unsigned release image
+        env:
+          FIRMWARE_VERSION: ${{ steps.release.outputs.version }}
+        run: bash tools/ci_firmware.sh release
+      - name: Collect unsigned release files
+        run: |
+          source "${IDF_PATH:?}/export.sh"
+          python tools/sign_release_firmware.py collect --output-dir release-input
+      - name: Generate release notes
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv
+          mkdir release-notes
+          python3 -m venv /tmp/git-cliff-venv
+          /tmp/git-cliff-venv/bin/pip install --no-cache-dir git-cliff==2.13.1
+          # Preview tags are not on the default branch. Drop them from this
+          # checkout, or git-cliff may start the notes at one of them.
+          git tag --list 'v*-pr.*' | xargs --no-run-if-empty git tag --delete
+          # A stable release lists everything since the previous stable one. Its
+          # candidates are dropped from this checkout only: git-cliff keeps one
+          # tag per commit, so a candidate on the same commit would hide it.
+          if [ "$PRERELEASE" = false ]; then
+            git tag --list 'v*-*' | xargs --no-run-if-empty git tag --delete
+          fi
+          /tmp/git-cliff-venv/bin/git-cliff --tag "$VERSION" --output release-notes/CHANGELOG.md
+          /tmp/git-cliff-venv/bin/git-cliff --latest --strip all > release-notes/notes.md
+      - name: Name the handed-over artifacts
+        id: artifact
+        env:
+          SUFFIX: ${{ forgejo.run_id }}-${{ forgejo.run_attempt }}
+        run: printf 'input=release-input-%s\nnotes=release-notes-%s\n' "$SUFFIX" "$SUFFIX" >> "$FORGEJO_OUTPUT"
+      - name: Upload unsigned release files
+        uses: https://data.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
+        with:
+          name: ${{ steps.artifact.outputs.input }}
+          path: release-input/*
+          if-no-files-found: error
+          retention-days: 2
+      - name: Upload release notes
+        uses: https://data.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
+        with:
+          name: ${{ steps.artifact.outputs.notes }}
+          path: release-notes/*
+          if-no-files-found: error
+          retention-days: 2
+
+  # Holds the signing key and compiles nothing. It selects the version and
+  # commit itself and refuses an image that was built from another commit.
   release:
     if: ${{ (forgejo.event_name == 'push' && startsWith(forgejo.ref, 'refs/tags/v') && !contains(forgejo.ref, '-pr.')) || (forgejo.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+    needs: release-build
     runs-on: node
     concurrency:
       group: firmware-release-${{ inputs.release_tag || forgejo.ref_name }}
@@ -231,39 +325,26 @@ jobs:
         env:
           SERVER: ${{ env.PUBLIC_URL }}
         run: test -n "$SERVER" || { echo 'PUBLIC_URL is missing from the workflow' >&2; exit 1; }
-      - name: Build and verify signed release
+      - name: Download unsigned release files
+        uses: https://data.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a # v3
+        with:
+          name: ${{ needs.release-build.outputs.input }}
+          path: release-input
+      - name: Download release notes
+        uses: https://data.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a # v3
+        with:
+          name: ${{ needs.release-build.outputs.notes }}
+          path: release-notes
+      - name: Sign and package firmware
         env:
           OTA_SIGNING_KEY_PEM: ${{ secrets.OTA_SIGNING_KEY_PEM }}
-          FIRMWARE_VERSION: ${{ steps.release.outputs.version }}
-        run: bash tools/ci_firmware.sh release
-      - name: Package firmware
-        env:
           VERSION: ${{ steps.release.outputs.version }}
           SERVER: ${{ env.PUBLIC_URL }}
           REPOSITORY: ${{ forgejo.repository }}
         run: |
           source "${IDF_PATH:?}/export.sh"
-          python tools/firmware_release.py package --version "$VERSION" --server "$SERVER" --repo "$REPOSITORY"
-      - name: Generate release notes
-        env:
-          VERSION: ${{ steps.release.outputs.version }}
-          PRERELEASE: ${{ steps.release.outputs.prerelease }}
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends python3-venv curl jq
-          python3 -m venv /tmp/git-cliff-venv
-          /tmp/git-cliff-venv/bin/pip install --no-cache-dir git-cliff==2.13.1
-          # Preview tags are not on the default branch. Drop them from this
-          # checkout, or git-cliff may start the notes at one of them.
-          git tag --list 'v*-pr.*' | xargs --no-run-if-empty git tag --delete
-          # A stable release lists everything since the previous stable one. Its
-          # candidates are dropped from this checkout only: git-cliff keeps one
-          # tag per commit, so a candidate on the same commit would hide it.
-          if [ "$PRERELEASE" = false ]; then
-            git tag --list 'v*-*' | xargs --no-run-if-empty git tag --delete
-          fi
-          /tmp/git-cliff-venv/bin/git-cliff --tag "$VERSION" --output dist/CHANGELOG.md
-          /tmp/git-cliff-venv/bin/git-cliff --latest --strip all > release-notes.md
+          python tools/sign_release_firmware.py sign --input-dir release-input --version "$VERSION" --server "$SERVER" --repo "$REPOSITORY"
+          cp release-notes/CHANGELOG.md dist/CHANGELOG.md
       - name: Upload build artifacts
         uses: https://data.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
@@ -279,7 +360,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
-          args=(python tools/publish_forgejo_release.py --server "$SERVER" --repo "$REPOSITORY" --tag "$VERSION" --title "Wall Display $VERSION" --notes-file release-notes.md --release-dir dist)
+          args=(python tools/publish_forgejo_release.py --server "$SERVER" --repo "$REPOSITORY" --tag "$VERSION" --title "Wall Display $VERSION" --notes-file release-notes/notes.md --release-dir dist)
           if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
           "${args[@]}"
       - name: Publish stable changelog to Forgejo wiki
