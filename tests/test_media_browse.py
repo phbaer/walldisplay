@@ -2,6 +2,7 @@
 import asyncio
 from io import BytesIO
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -13,6 +14,7 @@ from PIL import Image
 import yaml
 
 from custom_components.walldisplay_sync import _browse_items, _favorites_folder, _without_favorites
+from custom_components.walldisplay_sync.browse_index import letter_index
 from custom_components.walldisplay_sync.artwork import THUMBNAIL_SIZE, ThumbnailCache, _thumbnail
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +67,7 @@ class BrowseFormatTests(unittest.TestCase):
     def test_blueprint_matches_integration_without_thumbnails(self):
         environment = Environment()
         environment.filters["bool"] = bool
+        environment.filters["regex_findall"] = lambda value, find: re.findall(find, value)
         environment.filters["int"] = lambda value, default=0: int(value) if str(value).lstrip("-").isdigit() else default
         rendered = environment.from_string(browse_payload_template()).render(
             media_browse_response={"media_player.lms": TREE}, media_entity="media_player.lms",
@@ -102,6 +105,7 @@ class FavoritesTests(unittest.TestCase):
     def render(self, request, tree):
         environment = Environment()
         environment.filters["bool"] = bool
+        environment.filters["regex_findall"] = lambda value, find: re.findall(find, value)
         environment.filters["int"] = lambda value, default=0: int(value) if str(value).lstrip("-").isdigit() else default
         return json.loads(environment.from_string(browse_payload_template()).render(
             media_browse_response={"media_player.lms": tree}, media_entity="media_player.lms", browse_request=request))
@@ -124,6 +128,76 @@ class FavoritesTests(unittest.TestCase):
         self.assertIn("'media_content_id': 'favorites'", found)
         missing = template.render(favorites_root={"media_player.lms": {"children": []}}, media_entity="media_player.lms").strip()
         self.assertEqual(missing, "{}")
+
+
+ALBUMS = ["101", "12", "The 13th Floor", "Abbey Road", "Ágætis byrjun", "Animals", "Back to Bedlam", "The Bends",
+          "Call Off the Search", "Dance With Somebody", "Échame la culpa", "Echoes", "Für Elise", "Gold", "Home",
+          "The Joshua Tree", "Ænima", "Öl", "Sacred Arias", "Zombie Influx", "Жар", "大野"]
+ALBUMS.insert(6, ALBUMS.pop(16))  # Ænima sorts with A.
+# Lyrion lists people under their surname and bands under their first word.
+ARTISTS = ["10cc", "2raumwohnung", "Douglas Adams", "Alle Farben", "Johann Sebastian Bach", "The Beatles", "Phil Collins",
+           "Coldplay", "Ludovico Einaudi", "Evanescence", "A Fine Frenzy", "Peter Gabriel", "Michael Jackson", "Juli",
+           "Kings of Leon", "Amy Macdonald", "Nox Arcana", "Queen", "Robbie Williams", "Amy Winehouse", "Rob Zombie"]
+TRACKS = ["Alles Gute", "Popstar", "Samurai", "Coconut Island", "Johnny 1", "Frenzy", "Spiders", "Evil", "Fade to Black",
+          "Under Pressure", "Bad", "Zebra", "Creep", "Yesterday", "Angels", "One", "Help", "Wonderwall", "Clocks", "Dreams"]
+
+
+def folder(titles, kind="album"):
+    return {"title": "Folder", "children_media_class": kind, "children": [
+        {"title": title, "media_content_type": kind, "media_content_id": str(number), "media_class": kind,
+         "can_expand": True, "can_play": True} for number, title in enumerate(titles)]}
+
+
+class LetterIndexTests(unittest.TestCase):
+    def render(self, titles, request):
+        environment = Environment()
+        environment.filters["int"] = lambda value, default=0: int(value) if str(value).lstrip("-").isdigit() else default
+        environment.filters["bool"] = bool
+        environment.filters["regex_findall"] = lambda value, find: re.findall(find, value)
+        return json.loads(environment.from_string(browse_payload_template()).render(
+            media_browse_response={"media_player.lms": folder(titles)}, media_entity="media_player.lms",
+            browse_request=request))
+
+    def names(self, titles):
+        return {label: titles[position] for label, position in letter_index(titles)}
+
+    def test_albums_ignore_articles_and_accents(self):
+        starts = self.names(ALBUMS)
+        self.assertEqual(starts["#"], "101")
+        self.assertEqual(starts["A"], "Abbey Road")
+        self.assertEqual(starts["B"], "Back to Bedlam")
+        self.assertEqual(starts["E"], "Échame la culpa")
+        self.assertEqual(starts["J"], "The Joshua Tree")
+        self.assertEqual(starts["O"], "Öl")
+        self.assertEqual(starts["…"], "Жар")
+        self.assertNotIn("T", starts)
+
+    def test_artists_sorted_by_surname(self):
+        starts = self.names(ARTISTS)
+        self.assertEqual(starts["B"], "Johann Sebastian Bach")
+        self.assertEqual(starts["G"], "Peter Gabriel")
+        self.assertEqual(starts["J"], "Michael Jackson")
+        self.assertEqual(starts["W"], "Robbie Williams")
+        self.assertEqual(starts["Z"], "Rob Zombie")
+
+    def test_no_index_for_unsorted_short_or_single_letter_folders(self):
+        self.assertEqual(letter_index(TRACKS), [])
+        self.assertEqual(letter_index(ALBUMS[:19]), [])
+        self.assertEqual(letter_index([f"Rivus mix {number}" for number in range(30)]), [])
+        self.assertEqual(letter_index([]), [])
+
+    def test_index_is_sent_only_on_request(self):
+        for request in ({"offset": 0}, {"offset": 0, "index": False}, {"offset": 0, "index": "yes"}):
+            self.assertNotIn("index", self.render(ALBUMS, request))
+        self.assertNotIn("index", _browse_items(folder(ALBUMS), 0)[0])
+
+    def test_blueprint_matches_integration(self):
+        long_list = [f"{letter}{number:02} title" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" for number in range(38)]
+        for titles in (ALBUMS, ARTISTS, TRACKS, ALBUMS[:19], ["?!"] * 10 + ["Beta"] * 10, long_list):
+            rendered = self.render(titles, {"offset": 8, "index": True})
+            expected = _browse_items(folder(titles), 8, True)[0]
+            self.assertEqual(rendered, expected)
+            self.assertLess(len(json.dumps(expected, ensure_ascii=False).encode()), 1800)
 
 
 def jpeg(width, height):

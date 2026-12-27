@@ -48,6 +48,7 @@ from .const import (
     FAVORITES_BROWSE_ID,
     RETIRED_FAVORITE_COUNT,
 )
+from .browse_index import letter_index
 from .pages import GRID_COUNT, layout_payload, grid_configured, grid_payload
 from .symbols import AUTO_SYMBOL, chip_symbol, symbol_name
 from .sync_jobs import publish_independently
@@ -251,11 +252,12 @@ def _media_class(value: Any) -> str:
     return value if isinstance(value, str) and 0 < len(value) <= 23 and value.isascii() else ""
 
 
-def _browse_items(tree: dict[str, Any], offset: int) -> tuple[dict[str, Any], list[str]]:
+def _browse_items(tree: dict[str, Any], offset: int, index: bool = False) -> tuple[dict[str, Any], list[str]]:
     """Convert Home Assistant BrowseMedia into the bounded panel wire format.
 
     Also returns the thumbnail source of every available item (an empty string
-    when it has none), indexed like the panel's absolute item positions.
+    when it has none), indexed like the panel's absolute item positions. The
+    letter index of an alphabetical folder is added only when `index` is set.
     """
     children = tree.get("children", [])
     if not isinstance(children, list):
@@ -299,6 +301,8 @@ def _browse_items(tree: dict[str, Any], offset: int) -> tuple[dict[str, Any], li
     }
     if children_class := _media_class(tree.get("children_media_class")):
         payload["children_media_class"] = children_class
+    if index and (letters := letter_index([entry["title"] for entry in available])):
+        payload["index"] = letters
     return payload, thumbnails
 
 
@@ -656,6 +660,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 1, False,
             )
             return
+        # Failures echo it: the panel ignores answers to superseded requests.
+        requested_offset = 0
         try:
             request = json.loads(payload_text)
             if not isinstance(request, dict):
@@ -663,12 +669,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             content_type = request.get("media_content_type")
             content_id = request.get("media_content_id")
             offset = request.get("offset", 0)
+            if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 10000:
+                raise ValueError("Invalid browse offset")
+            requested_offset = offset
             if content_type is not None and (not isinstance(content_type, str) or len(content_type.encode("utf-8")) > 64):
                 raise ValueError("Invalid media content type")
             if content_id is not None and (not isinstance(content_id, str) or len(content_id.encode("utf-8")) > 256):
                 raise ValueError("Invalid media content ID")
-            if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 10000:
-                raise ValueError("Invalid browse offset")
             async def browse(kind: str | None, identifier: str | None) -> dict[str, Any]:
                 service_data: dict[str, Any] = {"entity_id": entity_id}
                 if kind:
@@ -695,20 +702,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if not content_type and not content_id:
                     # Favourites have their own button on the panel.
                     tree = _without_favorites(tree)
-            response, sources = _browse_items(tree, offset)
+            response, sources = _browse_items(tree, offset, request.get("index") is True)
             _add_thumbnails(response, sources, f"{content_type or ''}\0{content_id or ''}")
             await mqtt.async_publish(
                 hass, f"{topic}/set/media/browse", _bounded_browse_json(response), 1, False,
             )
         except (ValueError, HomeAssistantError) as err:
-            response = {"title": "Media unavailable", "offset": 0, "total": 0,
+            response = {"title": "Media unavailable", "offset": requested_offset, "total": 0,
                         "items": [], "error": str(err)[:96]}
             await mqtt.async_publish(
                 hass, f"{topic}/set/media/browse", json.dumps(response, separators=(",", ":")), 1, False,
             )
         except Exception as err:  # noqa: BLE001 - report service failures to the panel.
             _LOGGER.debug("WallDisplay media browse failed: %s", type(err).__name__)
-            response = {"title": "Media unavailable", "offset": 0, "total": 0,
+            response = {"title": "Media unavailable", "offset": requested_offset, "total": 0,
                         "items": [], "error": "Unable to browse this media player"}
             await mqtt.async_publish(
                 hass, f"{topic}/set/media/browse", json.dumps(response, separators=(",", ":")), 1, False,

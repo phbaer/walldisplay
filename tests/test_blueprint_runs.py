@@ -234,6 +234,54 @@ def test_library_and_favourites_accept_browse_media_objects(tmp_path):
     asyncio.run(check())
 
 
+def test_letter_index_on_request(tmp_path):
+    titles = [f"{prefix}{letter}{number}" for letter in "ABCDEFGHIJ" for number, prefix in enumerate(("The ", "", ""))]
+
+    def browse(call):
+        children = [BrowseMedia(media_class="album", media_content_type="album", media_content_id=str(number), title=title,
+                                can_play=True, can_expand=True) for number, title in enumerate(titles)]
+        return {PLAYER: BrowseMedia(media_class="directory", media_content_type="albums", media_content_id="a",
+                                    title="Albums", can_play=False, can_expand=True, children=children)}
+
+    async def check():
+        async with Panel(tmp_path, media_entity=PLAYER) as panel:
+            panel.service("media_player", "browse_media", browse)
+            await panel.run("media_browse", '{"media_content_type":"albums","offset":0,"index":true}')
+            index = json.loads(panel.sent("set/media/browse")[0])["index"]
+            assert index == [[letter, position * 3] for position, letter in enumerate("ABCDEFGHIJ")]
+            await panel.run("media_browse", '{"media_content_type":"albums","offset":0}')
+            assert "index" not in json.loads(panel.sent("set/media/browse")[-1])
+    asyncio.run(check())
+
+
+def test_browse_failures_echo_the_requested_offset(tmp_path):
+    """The panel drops failures of superseded requests by their offset."""
+    def fail(_):
+        raise HomeAssistantError("Player is offline")
+
+    async def check():
+        async with Panel(tmp_path, media_entity=PLAYER) as panel:
+            panel.service("media_player", "browse_media", fail)
+            handlers = {}
+            await run_integration(panel, handlers=handlers, media_entity=PLAYER)
+            for request, offset in (
+                ({"media_content_type": "albums", "offset": 16}, 16),
+                ({"media_content_type": "favorites", "media_content_id": "favorites", "offset": 8}, 8),
+                ({"media_content_type": "x" * 65, "offset": 24}, 24),
+                ({"offset": 20000}, 0),
+                ({"offset": -1}, 0),
+            ):
+                await panel.run("media_browse", json.dumps(request))
+                blueprint = json.loads(panel.sent("set/media/browse")[-1])
+                assert blueprint["error"] and blueprint["offset"] == offset, (request, blueprint)
+                with patch.object(integration.mqtt, "async_publish", AsyncMock()) as publish:
+                    await handlers["wd/x/cmd/media/#"](SimpleNamespace(
+                        topic="wd/x/cmd/media/browse", payload=json.dumps(request), retain=False))
+                answer = json.loads(publish.await_args.args[2])
+                assert answer["error"] and answer["offset"] == offset, (request, answer)
+    asyncio.run(check())
+
+
 def test_media_commands(tmp_path):
     play_schema = vol.Schema({vol.Required("media_content_type"): cv.string, vol.Required("media_content_id"): cv.string},
                              extra=vol.ALLOW_EXTRA)
