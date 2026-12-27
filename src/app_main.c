@@ -4,7 +4,9 @@
 #include "walldisplay/display_dimming.h"
 #include "walldisplay/ha_discovery.h"
 #include "walldisplay/mqtt_app.h"
+#include "walldisplay/dns_servers.h"
 #include "walldisplay/network_client.h"
+#include "walldisplay/network_time.h"
 #include "walldisplay/media_artwork.h"
 #include "walldisplay/ota_manager.h"
 #include "walldisplay/screenshot.h"
@@ -12,6 +14,8 @@
 #include "walldisplay/panel_commands.h"
 #include "walldisplay/panel_topics.h"
 #include "walldisplay/security_policy.h"
+#include "walldisplay/setup_access.h"
+#include "walldisplay/tunnel.h"
 #include "walldisplay/wifi_manager.h"
 
 #include "cJSON.h"
@@ -23,6 +27,7 @@
 #include "esp_system.h"
 #include "nvs_flash.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -30,6 +35,9 @@
 #include "freertos/task.h"
 
 static const char *TAG = "app_main";
+static atomic_bool s_mqtt_connected;
+/* How long a panel that was switched on may take to reach Home Assistant. */
+#define SETUP_OPENS_AFTER_MS 120000
 
 static esp_err_t publish_runtime_topic(const char *topic_suffix, const char *payload, bool retain) {
     const app_config_t *config = app_config_get();
@@ -71,6 +79,8 @@ static void subscribe_runtime_topics(esp_mqtt_client_handle_t client) {
 
 static void on_mqtt_connected(esp_mqtt_client_handle_t client, void *user_ctx) {
     LV_UNUSED(user_ctx);
+    atomic_store(&s_mqtt_connected, true);
+    tunnel_set_mqtt_connected(true);
     const app_config_t *config = app_config_get();
     char availability_topic[APP_TOPIC_MAX_LEN + 16];
 
@@ -104,6 +114,8 @@ static void on_mqtt_connected(esp_mqtt_client_handle_t client, void *user_ctx) {
  * unknown until its retained clock or birth message arrives again. */
 static void on_mqtt_disconnected(void *user_ctx) {
     (void)user_ctx;
+    atomic_store(&s_mqtt_connected, false);
+    tunnel_set_mqtt_connected(false);
     ui_set_connection_status("MQTT disconnected");
     ui_set_ha_state("HA...");
     ui_set_mqtt_state("MQTT...");
@@ -184,6 +196,12 @@ static bool handle_command(const char *command, const char *payload) {
                               strcmp(payload, "OFF") == 0 ? wifi_manager_stop_ap() : ESP_ERR_INVALID_ARG;
         if (err == ESP_OK && wifi_manager_ap_active()) (void)ui_show_page("about");
         publish_state("state/config/ap", err == ESP_OK && wifi_manager_ap_active() ? "ON" : "OFF");
+        return true;
+    }
+    if (strcmp(command, "config/setup_code") == 0) {
+        /* Not retained: the broker must not keep the code. */
+        if (setup_access_code()[0] != '\0')
+            ESP_ERROR_CHECK_WITHOUT_ABORT(publish_runtime_topic("state/config/setup_code", setup_access_code(), false));
         return true;
     }
     if (strcmp(command, "config/factory_reset") == 0) {
@@ -438,13 +456,45 @@ static esp_err_t storage_init(void) {
     return nvs_flash_init();
 }
 
+/* Whether this start follows a loss of power. A supply that comes back slowly
+ * is reported as a brownout. */
+static bool started_by_power(void) {
+    const esp_reset_reason_t reason = esp_reset_reason();
+    return reason == ESP_RST_POWERON || reason == ESP_RST_BROWNOUT;
+}
+
+/* A panel in an unknown place cannot be reached through Home Assistant. If it
+ * was switched on and found no way there, open the setup access point, once. */
+static void setup_watch_task(void *arg) {
+    (void)arg;
+    for (int waited = 0; waited < SETUP_OPENS_AFTER_MS && !atomic_load(&s_mqtt_connected); waited += 1000)
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    if (!atomic_load(&s_mqtt_connected) && !wifi_manager_ap_active() && wifi_manager_start_ap() == ESP_OK) {
+        ESP_LOGW(TAG, "Home Assistant not reached; setup access point opened");
+        display_dimming_wake();
+        (void)ui_show_page("about");
+        /* It also closes by itself when nobody uses it for a while. */
+        while (wifi_manager_ap_active() && (!atomic_load(&s_mqtt_connected) || wifi_manager_ap_in_use()))
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        if (wifi_manager_ap_active()) (void)wifi_manager_stop_ap();
+        if (atomic_load(&s_mqtt_connected)) publish_state("state/config/ap", "OFF");
+    }
+    vTaskDelete(NULL);
+}
+
 static void network_start_task(void *arg) {
     (void)arg;
     /* Router advertisements and Wi-Fi may arrive after the bounded boot wait.
      * Keep startup alive without blocking the display or the setup portal. */
     while (!wifi_manager_station_ready()) vTaskDelay(pdMS_TO_TICKS(1000));
     ui_set_wifi_state("WiFi ok");
-    const esp_err_t err = mqtt_app_start(on_mqtt_connected, on_mqtt_disconnected, on_mqtt_message, NULL);
+    esp_err_t err = network_time_start();
+    if (err != ESP_OK) ESP_LOGE(TAG, "Network time unavailable: %s", esp_err_to_name(err));
+    err = tunnel_start();
+    if (err != ESP_OK) ESP_LOGE(TAG, "Tunnel unavailable: %s", esp_err_to_name(err));
+    /* The broker may be reachable only through the tunnel. */
+    tunnel_wait(15000);
+    err = mqtt_app_start(on_mqtt_connected, on_mqtt_disconnected, on_mqtt_message, NULL);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "MQTT start failed: %s", esp_err_to_name(err));
         ui_set_connection_status("MQTT start failed");
@@ -460,6 +510,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(storage_init());
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+    ESP_ERROR_CHECK(dns_servers_init());
     ESP_ERROR_CHECK(network_client_init());
     ESP_ERROR_CHECK(app_config_init());
     ESP_ERROR_CHECK(media_artwork_init());
@@ -482,6 +533,7 @@ void app_main(void) {
     ui_set_mqtt_state("MQTT...");
     ui_set_ha_state("HA...");
 
+    ESP_ERROR_CHECK(network_time_init());
     err = wifi_manager_start();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Wi-Fi start failed: %s", esp_err_to_name(err));
@@ -495,6 +547,9 @@ void app_main(void) {
         ui_set_title_text(app_config_get()->display_name);
     }
 
+    if (!wifi_manager_ap_active() && started_by_power() &&
+        xTaskCreate(setup_watch_task, "setup_watch", 4096, NULL, 2, NULL) != pdPASS)
+        ESP_LOGE(TAG, "Could not start the setup watch");
     if (!wifi_manager_station_ready()) {
         const bool ap_active = wifi_manager_ap_active();
         ui_set_connection_status(ap_active ? "Wi-Fi setup AP active" : "Waiting for network address...");

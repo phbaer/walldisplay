@@ -81,7 +81,8 @@ Routers on IPv6-only networks must advertise an autonomous IPv6 prefix and DNS
 servers through Router Advertisement RDNSS; stateful DHCPv6 address assignment
 and DHCPv6-only DNS provisioning are not supported by this firmware. No
 static IPv6 configuration is required. Existing development workspaces with an
-older generated `sdkconfig` must enable the IPv6/SLAAC/RDNSS settings in
+older generated `sdkconfig` must enable the IPv6/SLAAC/RDNSS settings and
+`CONFIG_LWIP_DNS_SETSERVER_WITH_NETIF` in
 `idf.py menuconfig` or regenerate that file from `sdkconfig.defaults`; fresh
 release builds use the committed defaults. The setup AP and captive DNS remain
 IPv4 at `192.168.4.1`.
@@ -94,6 +95,11 @@ address expiry are reflected by live interface queries rather than a latched
 connection flag. The About page and `state/device.ipv6_global` show a preferred
 ULA address when present, otherwise a global address; the existing field name is
 retained. `ipv6_linklocal` remains a separate diagnostic.
+
+The panel asks up to two DNS servers advertised by the router first and keeps
+the first IPv4 server from DHCP as a backup. A name lookup moves on to the next
+server after about seven seconds without an answer, so an advertised server that
+does not respond slows connections down but does not take the panel offline.
 
 MQTT, artwork HTTP(S), and signed OTA prefer IPv4 when the station has IPv4,
 otherwise IPv6. A connection attempt that never connects moves the next attempt
@@ -117,6 +123,15 @@ servers with IPv4-only addresses still require IPv4 connectivity (or suitable
 network translation) from an IPv6-only panel. Setting a panel hostname does
 not advertise an mDNS service; DNS naming remains a network responsibility.
 
+The panel sets its clock (UTC) over NTP once it has an address and again every
+hour. It asks the server named by DHCP option 42 first and falls back to
+`2.pool.ntp.org`, which needs outbound UDP port 123. Only the
+[WireGuard tunnel](#wireguard-tunnel) depends on the clock: without an NTP server
+everything else works as before, and TLS connections still do not check
+certificate dates. NTP answers are not authenticated, so do not
+treat the clock as proof of time. Workspaces with an older generated `sdkconfig`
+need `CONFIG_LWIP_DHCP_GET_NTP_SRV` and `CONFIG_LWIP_SNTP_MAX_SERVERS=2`.
+
 Screenshot status URLs prefer IPv4, otherwise a bracketed ULA/global IPv6 host.
 For direct downloads use `http://[<ipv6-address>]:8080/screenshot.bmp` with the
 usual bearer token. The Home Assistant preview proxy retains its private LAN
@@ -128,22 +143,81 @@ image previews. Matter support is not included.
 See the [IPv6 implementation and acceptance notes](docs/plans/ipv6.md) for the
 fixed release selection and hardware verification matrix.
 
+## WireGuard tunnel
+
+A panel at a remote location can reach Home Assistant through a WireGuard server.
+Whoever holds such a panel can read its keys and passwords, so read the
+[known limitations](docs/explanation/known-limitations.md) first. The tunnel is off
+until you configure it:
+
+1. Create a client for the panel on the WireGuard server and export its file.
+   Give every panel its own client.
+2. Open the [setup page](docs/how-to/security-and-signing.md) and its **WireGuard
+   tunnel** section. Paste the file or choose it.
+3. Choose **Save and restart**, then look at the **WireGuard** section of the
+   About page. It shows the state of the tunnel, the panel's address in it, the
+   server, and the last handshake.
+
+Each [Wi-Fi network](#several-wi-fi-networks) can go without the tunnel. On one that
+uses it, the setup page tests only the Wi-Fi network, because the broker
+may be out of reach until the restart. Leave the field blank to keep the saved
+tunnel; tick **Remove the saved tunnel** to go without one.
+
+- **What uses the tunnel:** the networks in `AllowedIPs`, up to four;
+  `0.0.0.0/0` means everything. The panel's own Wi-Fi network stays direct.
+- **When the tunnel is down,** the panel tries the direct route. Use `mqtts://`,
+  so that this never sends the MQTT password in the clear.
+- **DNS:** the server in `DNS` is asked first while the tunnel is up, the Wi-Fi
+  network's own server second.
+- **Clock:** the tunnel waits for [NTP](#ipv4-and-ipv6-networking), because the
+  server refuses a known client with an older time.
+- **Recovery:** a tunnel that has been silent for 20 seconds, or without MQTT for
+  that long, is rebuilt; the wait doubles up to about five minutes.
+- **Screenshots:** while the tunnel is up, screenshot URLs name the panel's tunnel
+  address, so Home Assistant must be able to reach it.
+- **Limits:** IPv4 only, inside the tunnel and for the server; one `[Peer]`; IPv6
+  entries, `MTU`, `PersistentKeepalive` and commands in the file are ignored. An
+  address that Home Assistant's name resolves to over IPv6 is reached directly.
+
+The tunnel state is not published over MQTT yet, so neither the blueprint nor the
+integration shows it. Workspaces with an older generated `sdkconfig` need
+`CONFIG_LWIP_PPP_SUPPORT=y`; without it the panel crashes when the tunnel starts.
+The [design notes](docs/plans/wireguard.md) explain the choices.
+
 ## Initial setup
 
-The setup portal tests the submitted Wi-Fi credentials before writing them to
-NVS. A failed association returns an error and restores the previously active
-station configuration, so a typo cannot replace a working network. MQTT
-settings remain optional during this step; MQTT connectivity is checked after
-the panel reconnects and can be configured later from the portal.
-Open Wi-Fi networks are supported; the saved station authentication threshold
-matches whether a password was provided.
-The portal page walks through three numbered steps: Wi-Fi network, display
-name, and the optional Home Assistant (MQTT) connection. It scans for nearby
-networks when it opens and lists them strongest first; the discovery prefix,
-topic prefix, TLS, custom CA certificate, and screenshot token sit in a
-collapsed **Advanced** section. Blank password fields keep the saved password
-for the same network or broker. **Test connections** checks Wi-Fi and MQTT
-without saving; **Save and restart** validates again before writing.
+The setup page opens on the panel's own Wi-Fi network; its About page shows the
+network's name, password, and QR code. The page has three steps: the Wi-Fi
+networks, the display name, and the optional connection to Home Assistant over
+MQTT. **Test connections** tries them without saving. **Save and restart** tries
+them again first, so a typo cannot replace working settings.
+
+On first setup the page shows a **setup code**. Write it down: a configured panel
+asks for it before it shows or changes anything. The integration also keeps it,
+under **Configure** > **Setup code**, so you can look it up while the panel is
+offline. With the blueprint, enable the panel's **Setup Code** and **Show Setup
+Code** entities and press the button while the panel is connected; Home
+Assistant's history then keeps the code. Without the code, you can only erase
+the panel on the setup page and start over.
+
+### Several Wi-Fi networks
+
+A panel remembers up to five networks and joins the strongest one in range. When
+it loses the network, it tries the same one first and then the others. Each
+network has its own choice whether to use the [WireGuard tunnel](#wireguard-tunnel),
+for example at a remote location but not at home. To add a network that is not in range,
+tick **Save without testing**.
+
+The setup network opens:
+
+- on a panel without any Wi-Fi network, until it is configured;
+- once after the panel was without power, if it has not reached the MQTT broker
+  within two minutes. A restart, a crash, or an update does not open it. It closes
+  when the panel reaches the broker, or after 15 minutes without use;
+- while the **Setup Access Point** switch in Home Assistant is on, for up to 15
+  minutes without use.
+
+While someone uses the page, the panel does not look for its known networks.
 
 1. **Prepare the panel and network.** Connect the panel's USB port, identify its serial port, and make sure it can reach the MQTT broker over the configured network. The target is the ESP32-S3 480×480 panel with 16 MB flash and octal PSRAM.
 2. **Create the build configuration.** Copy `config/panel_config.example.yaml` to `config/panel_config.yaml` and set the Wi-Fi SSID/password, MQTTS broker URI, broker credentials, Home Assistant discovery prefix, and a unique `homeassistant.base_topic`. Keep `mqtt.require_tls: true` unless the broker is on an isolated trusted LAN; use a CA PEM in `config/` when the broker certificate is not in the ESP-IDF bundle. Set the initial page layout under `display`. Keep local configuration files out of version control.
@@ -211,6 +285,7 @@ This README is the overview and the first place to look: installation, build and
 | [MQTT contract and Home Assistant entities](docs/reference/mqtt-contract.md) | Reference | Current release and contract version, topics, payloads, discovery entities, screenshots and previews. |
 | [Security configuration and firmware signing](docs/how-to/security-and-signing.md) | How-to | MQTT TLS, setup AP and portal, command rules, screenshot tokens, OTA trust, broker ACLs, signing keys. |
 | [Test builds and releases](docs/how-to/build-and-release.md) | How-to | Forgejo firmware builds and signed releases, GitHub integration releases, tags, recovery. |
+| [Known limitations](docs/explanation/known-limitations.md) | Explanation | What the panel does not do or protect, and how to limit the damage of a lost panel. |
 | [Hardware, display pipeline, and firmware updates](docs/explanation/hardware-and-updates.md) | Explanation | Frame buffers, memory placement, Wi-Fi limits, OTA behavior and rollback. |
 | [SoftAP provisioning acceptance](docs/acceptance/softap-provisioning.md) | How-to | Hardware acceptance procedure for the setup AP and portal. |
 | [Implementation notes](docs/plans/) | Explanation | Per-feature scope, fixed release selections, and verification status. |
@@ -223,13 +298,13 @@ Inbound MQTT is structured by `panel_topics.c`, which is independent of the MQTT
 
 `app_config.c` publishes the configuration as immutable snapshots. `app_config_get()` is safe on any task and returns the current snapshot; every setter runs under one writer lock, persists to NVS, then publishes a changed copy, so readers never see a half-written value. Use the returned pointer only within the current call and fetch it again after an update. The custom MQTT CA certificate is the one value kept outside the snapshots because of its size; it changes only in a portal save or factory reset, both of which reboot.
 
-`wifi_manager.c` owns the station, its readiness, the setup AP with its password and idle timeout, and the candidate Wi-Fi/MQTT connection tests. `setup_portal.c` owns the HTTP setup page, form parsing, captive DNS, and the rules for what a portal client may read or change, and calls `wifi_manager` for the tests. `network_client.c` owns address-family selection for MQTT and HTTP. Media controls and the shared header/footer remain in `ui.c`. Home Assistant field definitions, validation, and explicit migrations live in `configuration.py`, shared by forms, YAML, and runtime.
+`wifi_manager.c` owns the station and its choice among the known networks (`wifi_networks.c` holds that list without driver calls), the setup AP with its password and idle timeout, and the candidate Wi-Fi/MQTT connection tests. `setup_access.c` owns the setup code and the session of the setup page. `setup_portal.c` owns the HTTP setup page, form parsing, captive DNS, and the rules for what a portal client may read or change, and calls `wifi_manager` for the tests. `network_client.c` owns address-family selection for MQTT and HTTP, and `dns_servers.c` the order of the DNS servers. `network_time.c` owns the clock; ask `network_time_valid()` before relying on the date. `tunnel.c` owns the optional WireGuard tunnel, its routes and DNS, and `wireguard_config.c` reads the client file. Its settings hold keys, so `app_config` hands them out only through `app_config_get_wireguard()`, not in the snapshots. Media controls and the shared header/footer remain in `ui.c`. Home Assistant field definitions, validation, and explicit migrations live in `configuration.py`, shared by forms, YAML, and runtime.
 
 ## Development
 
 The repository's Python tools and tests use the dependencies declared in `pyproject.toml`; use `uv sync` to create the reproducible test environment. `pyproject.toml` is the canonical project-version source. After changing its `MAJOR.MINOR.PATCH` value, run `python tools/sync_project_version.py` and commit the generated updates to the firmware header, both integration manifests and compatibility payloads, and the blueprint metadata. Forgejo and GitHub workflows verify these checked-in references before building or packaging and fail if they drift. Tagged Forgejo builds pass the release tag separately to the signed firmware build, so the runtime version can include an RC suffix without changing the checked-in version. ESP-IDF and its Python environment remain separate prerequisites for firmware builds.
 
-Run `sh tests/run_unit_tests.sh` before merging (power/layout, NVS recovery, MQTT framing, panel topic matching and subscriptions, replay/authentication, artwork-policy, media-index, and button-symbol tests; requires the managed cJSON dependency downloaded by the firmware build). The Python checks require the managed LittleFS dependency downloaded by `idf.py build`; they include full-size capture replacement and simulated NOR-flash power-loss recovery. They also compile actual firmware discovery and validate its payloads against Home Assistant schemas, endpoint coverage, shared device identity, and display/volume templates. They exercise YAML migrations/round trips, Home Assistant forms, footer/grid command routing and replay rejection, matching blueprint/integration payloads, bounded artwork downloads and race handling, and independent synchronization jobs:
+Run `sh tests/run_unit_tests.sh` before merging (power/layout, NVS recovery, MQTT framing, panel topic matching and subscriptions, DNS server order, network time, WireGuard file, known networks, setup code and setup page, replay/authentication, artwork-policy, media-index, and button-symbol tests; requires the managed cJSON dependency downloaded by the firmware build). The Python checks require the managed LittleFS dependency downloaded by `idf.py build`; they include full-size capture replacement and simulated NOR-flash power-loss recovery. They also compile actual firmware discovery and validate its payloads against Home Assistant schemas, endpoint coverage, shared device identity, and display/volume templates. They exercise YAML migrations/round trips, Home Assistant forms, footer/grid command routing and replay rejection, matching blueprint/integration payloads, bounded artwork downloads and race handling, and independent synchronization jobs:
 
 ```sh
 # With the project environment synchronized:

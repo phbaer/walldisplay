@@ -2,6 +2,8 @@
 
 #include "esp_err.h"
 #include "page_manager.h"
+#include "wifi_networks.h"
+#include "wireguard_config.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -23,8 +25,8 @@
 /* Increment whenever MQTT topics, payloads, or semantics change. */
 #define APP_CONTRACT_VERSION "14"
 
-#define APP_WIFI_MAX_SSID_LEN 32
-#define APP_WIFI_MAX_PASSWORD_LEN 64
+#define APP_WIFI_MAX_SSID_LEN WIFI_NETWORK_SSID_LEN
+#define APP_WIFI_MAX_PASSWORD_LEN WIFI_NETWORK_PASSWORD_LEN
 #define APP_MQTT_URI_MAX_LEN 128
 #define APP_MQTT_USERNAME_MAX_LEN 64
 #define APP_MQTT_PASSWORD_MAX_LEN 64
@@ -72,16 +74,29 @@ esp_err_t app_config_set_display_name(const char *display_name);
 /**
  * Atomically persist the complete browser provisioning candidate.  Empty MQTT
  * values are accepted so Wi-Fi can be configured before MQTT is available.
+ * networks needs at least one entry. The panel must restart afterwards.
+ * wireguard is the text of a WireGuard file, "" to remove the stored one, or
+ * NULL to keep it.
  */
-esp_err_t app_config_set_portal_config(const char *ssid, const char *wifi_password,
+esp_err_t app_config_set_portal_config(const wifi_networks_t *networks,
                                        const char *display_name, const char *mqtt_uri,
                                        const char *mqtt_username, const char *mqtt_password,
                                        bool require_tls, const char *discovery_prefix,
                                        const char *base_topic, const char *screenshot_token,
-                                       const char *mqtt_ca_certificate);
+                                       const char *mqtt_ca_certificate, const char *wireguard);
+/** Return the known Wi-Fi networks. They change only in a portal save or a
+ * factory reset, both of which restart the panel. */
+const wifi_networks_t *app_config_get_networks(void);
+/** Read or store the code that protects the setup page of a configured panel. */
+esp_err_t app_config_get_setup_code(char *code, size_t size);
+esp_err_t app_config_set_setup_code(const char *code);
+/** Read the stored tunnel settings. They hold secrets, so they are not part of
+ * the snapshot. Returns false when no tunnel is configured. */
+bool app_config_get_wireguard(wireguard_settings_t *settings);
 /** Persist an optional alphanumeric token used by the local screenshot server. */
 esp_err_t app_config_set_screenshot_token(const char *token);
-/** Remove runtime network/security settings so the next boot starts setup AP. */
+/** Erase both settings partitions, so that no secret stays readable in flash.
+ * The panel must restart afterwards; it then starts the setup AP. */
 esp_err_t app_config_reset_runtime(void);
 /** Return the deterministic single-label hostname for a display label. */
 esp_err_t app_config_display_hostname(const char *display_name, char *hostname, size_t hostname_size);

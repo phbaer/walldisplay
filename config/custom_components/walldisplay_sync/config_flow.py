@@ -24,6 +24,7 @@ from .const import (
 
 from .device import async_find_panel_device
 from .runtime import panel_device_identifiers
+from .setup_code import async_load_setup_code
 from .configuration import (
     _basic_schema, _display_schema, _display_form_schema, _count_schema, _chip_schema, _chip_form_schema,
     _footer_schema, _footer_form_schema, _footer_configured, _configured_count, _clear_unselected,
@@ -38,6 +39,10 @@ MENU_OPTIONS = ["basic", "pages", "weather", "display", "chips", "footer", "grid
                 "screenshots", "updates", "yaml"]
 # A new entry exists only once setup is finished; Configure saves each part.
 SETUP_MENU_OPTIONS = [*MENU_OPTIONS, "finish"]
+
+
+# Only a panel that has connected has sent its setup code.
+OPTIONS_MENU_OPTIONS = [*MENU_OPTIONS[:-1], "setup_code", MENU_OPTIONS[-1]]
 
 
 class WallDisplayFlowSteps:
@@ -232,10 +237,22 @@ class WallDisplayOptionsFlow(WallDisplayFlowSteps, config_entries.OptionsFlow):
         topic = self.config_entry.data[CONF_PANEL_TOPIC].rstrip("/")
         device = async_find_panel_device(self.hass, panel_device_identifiers(topic))
         if device is None:
-            return self.async_show_menu(step_id="configure_no_device", menu_options=MENU_OPTIONS)
+            return self.async_show_menu(step_id="configure_no_device", menu_options=OPTIONS_MENU_OPTIONS)
         return self.async_show_menu(
-            step_id="configure", menu_options=MENU_OPTIONS,
+            step_id="configure", menu_options=OPTIONS_MENU_OPTIONS,
             description_placeholders={"device_url": f"/config/devices/device/{device.id}"})
+
+    async def async_step_setup_code(self, user_input=None):
+        """Show the code that the panel's setup page asks for."""
+        if user_input is not None:
+            return await self.async_step_configure()
+        code = await async_load_setup_code(self.hass, self.config_entry.entry_id)
+        if code is None:
+            return self.async_show_form(step_id="setup_code_missing", data_schema=vol.Schema({}))
+        return self.async_show_form(step_id="setup_code", data_schema=vol.Schema({}),
+                                    description_placeholders={"code": code})
+
+    async_step_setup_code_missing = async_step_setup_code
 
     async def async_save_part(self):
         """Save and apply each part at once, so closing the dialog loses nothing."""

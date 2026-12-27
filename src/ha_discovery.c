@@ -420,6 +420,11 @@ esp_err_t ha_discovery_publish_all(esp_mqtt_client_handle_t client) {
     DISCOVERY_CHECK(publish_discovery(client, "button", "sync", "Sync Panel", "cmd/sync", NULL));
     DISCOVERY_CHECK(publish_discovery(client, "button", "wake", "Wake Panel", "cmd/wake", NULL));
     DISCOVERY_CHECK(publish_discovery(client, "switch", "ap", "Setup Access Point", "cmd/config/ap", "state/config/ap"));
+    /* Off until enabled in Home Assistant, because its history keeps the code. */
+    DISCOVERY_CHECK(publish_discovery_options(client, "sensor", "setup_code", "Setup Code", NULL, "state/config/setup_code",
+        "{\"en\":false,\"ent_cat\":\"diagnostic\",\"ic\":\"mdi:key\"}"));
+    DISCOVERY_CHECK(publish_discovery_options(client, "button", "show_setup_code", "Show Setup Code", "cmd/config/setup_code", NULL,
+        "{\"en\":false,\"ent_cat\":\"diagnostic\",\"ic\":\"mdi:key\"}"));
     DISCOVERY_CHECK(publish_discovery(client, "text", "screenshot_token", "Screenshot Token", "cmd/config/screenshot_token", NULL));
     DISCOVERY_CHECK(publish_discovery(client, "sensor", "screenshot_status", "Screenshot Status", NULL, "state/screenshot"));
     DISCOVERY_CHECK(publish_discovery(client, "button", "screenshot", "Capture Screenshot", "cmd/screenshot", NULL));

@@ -1,4 +1,5 @@
 #include "walldisplay/app_config.h"
+#include "walldisplay/wireguard_config.h"
 
 #include "esp_check.h"
 #include "esp_err.h"
@@ -13,6 +14,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static const char *TAG = "app_config";
 static const char *APP_CONFIG_PARTITION = "appcfg";
@@ -21,6 +23,16 @@ static const char *RUNTIME_CONFIG_NAMESPACE = "runtimecfg";
 /* NVS keys are limited to 15 characters; keep the portal field name
  * independent from the compact on-flash key. */
 #define RUNTIME_SCREENSHOT_TOKEN_KEY "screenshot_tok"
+#define RUNTIME_WIREGUARD_KEY "wireguard"
+#define RUNTIME_NETWORKS_KEY "networks"
+#define RUNTIME_SETUP_CODE_KEY "setup_code"
+#define WIFI_SSID_PLACEHOLDER "YOUR_WIFI_SSID"
+/* Change this when wifi_networks_t changes; an unknown layout is ignored. */
+#define STORED_NETWORKS_VERSION 1
+typedef struct {
+    uint8_t version;
+    wifi_networks_t networks;
+} stored_networks_t;
 static const app_config_t s_default_config = {
     .wifi_ssid = APPCFG_DEFAULT_WIFI_SSID,
     .wifi_password = APPCFG_DEFAULT_WIFI_PASSWORD,
@@ -55,6 +67,7 @@ static SemaphoreHandle_t s_write_lock;
 /* The CA certificate is too large to copy per snapshot. It changes only in a
  * portal save or a factory reset, both of which reboot the panel. */
 static char s_runtime_mqtt_ca[APP_MQTT_CA_MAX_LEN + 1];
+static wifi_networks_t s_networks; /* Changes only together with a restart, too. */
 static bool s_initialized;
 
 static void snapshot_set_token(config_snapshot_t *snapshot, const char *token) {
@@ -95,6 +108,35 @@ static void load_string_or_default(nvs_handle_t nvs_handle, const char *key, cha
         strlcpy(dest, fallback, dest_size);
     }
 }
+
+/* "wifi_ssid" and "wifi_pass" hold the first network for older firmware, and are
+ * all that a panel from before the list has. If an older firmware changed them,
+ * they no longer match the list, and the network it stored is taken over. */
+static void load_networks(const app_config_t *config) {
+    stored_networks_t *stored = calloc(1, sizeof(*stored));
+    size_t size = sizeof(*stored);
+    nvs_handle_t handle;
+    memset(&s_networks, 0, sizeof(s_networks));
+    if (stored != NULL && nvs_open(RUNTIME_CONFIG_NAMESPACE, NVS_READONLY, &handle) == ESP_OK) {
+        if (nvs_get_blob(handle, RUNTIME_NETWORKS_KEY, stored, &size) == ESP_OK) {
+            if (size == sizeof(*stored) && stored->version == STORED_NETWORKS_VERSION && wifi_networks_valid(&stored->networks))
+                s_networks = stored->networks;
+            else ESP_LOGE(TAG, "Stored Wi-Fi networks ignored: unknown format");
+        }
+        nvs_close(handle);
+    }
+    free(stored);
+    if (config->wifi_ssid[0] == '\0' || strcmp(config->wifi_ssid, WIFI_SSID_PLACEHOLDER) == 0) return;
+    const int index = wifi_networks_find(&s_networks, config->wifi_ssid);
+    if (index >= 0 && strcmp(s_networks.items[index].password, config->wifi_password) == 0) return;
+    wifi_network_t network = {.uses_tunnel = index < 0 || s_networks.items[index].uses_tunnel, .tested = true};
+    strlcpy(network.ssid, config->wifi_ssid, sizeof(network.ssid));
+    strlcpy(network.password, config->wifi_password, sizeof(network.password));
+    if (index < 0 && s_networks.count == WIFI_NETWORKS_MAX) wifi_networks_remove(&s_networks, WIFI_NETWORKS_MAX - 1);
+    if (!wifi_networks_put(&s_networks, &network)) ESP_LOGE(TAG, "Stored Wi-Fi network ignored: invalid name or password");
+}
+
+const wifi_networks_t *app_config_get_networks(void) { return &s_networks; }
 
 esp_err_t app_config_init(void) {
     nvs_handle_t nvs_handle;
@@ -190,6 +232,7 @@ esp_err_t app_config_init(void) {
     } else if (ret != ESP_ERR_NVS_NOT_FOUND) {
         ESP_RETURN_ON_ERROR(ret, TAG, "Failed to open runtime config");
     }
+    load_networks(config);
 
     s_snapshot_index = 0;
     atomic_store(&s_current, config);
@@ -254,16 +297,20 @@ static esp_err_t set_display_name_locked(const char *display_name) {
     return ESP_OK;
 }
 
-static esp_err_t set_portal_config_locked(const char *ssid, const char *wifi_password,
+static esp_err_t set_or_erase(nvs_handle_t handle, const char *key, const char *value) {
+    if (value[0] != '\0') return nvs_set_str(handle, key, value);
+    const esp_err_t err = nvs_erase_key(handle, key);
+    return err == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : err;
+}
+
+static esp_err_t set_portal_config_locked(const wifi_networks_t *networks,
                                        const char *display_name, const char *mqtt_uri,
                                        const char *mqtt_username, const char *mqtt_password,
                                        bool require_tls, const char *discovery_prefix,
                                        const char *base_topic, const char *screenshot_token,
-                                       const char *mqtt_ca_certificate) {
-    if (!ssid || !wifi_password || !display_name || !mqtt_uri || !mqtt_username ||
+                                       const char *mqtt_ca_certificate, const char *wireguard) {
+    if (!networks || !display_name || !mqtt_uri || !mqtt_username ||
         !mqtt_password || !discovery_prefix || !base_topic || !screenshot_token || !mqtt_ca_certificate) return ESP_ERR_INVALID_ARG;
-    const size_t ssid_len = strnlen(ssid, APP_WIFI_MAX_SSID_LEN + 1);
-    const size_t wifi_pass_len = strnlen(wifi_password, APP_WIFI_MAX_PASSWORD_LEN + 1);
     const size_t name_len = strnlen(display_name, APP_DISPLAY_NAME_MAX_LEN + 1);
     const size_t uri_len = strnlen(mqtt_uri, APP_MQTT_URI_MAX_LEN + 1);
     const size_t user_len = strnlen(mqtt_username, APP_MQTT_USERNAME_MAX_LEN + 1);
@@ -272,8 +319,7 @@ static esp_err_t set_portal_config_locked(const char *ssid, const char *wifi_pas
     const size_t topic_len = strnlen(base_topic, APP_TOPIC_MAX_LEN + 1);
     const size_t token_len = strnlen(screenshot_token, APP_SCREENSHOT_TOKEN_MAX_LEN + 1);
     const size_t ca_len = strnlen(mqtt_ca_certificate, APP_MQTT_CA_MAX_LEN + 1);
-    if (ssid_len == 0 || ssid_len > APP_WIFI_MAX_SSID_LEN ||
-        wifi_pass_len > APP_WIFI_MAX_PASSWORD_LEN || name_len == 0 ||
+    if (networks->count == 0 || !wifi_networks_valid(networks) || name_len == 0 ||
         name_len > APP_DISPLAY_NAME_MAX_LEN || uri_len > APP_MQTT_URI_MAX_LEN ||
         user_len > APP_MQTT_USERNAME_MAX_LEN || mqtt_pass_len > APP_MQTT_PASSWORD_MAX_LEN ||
         prefix_len == 0 || prefix_len > APP_TOPIC_MAX_LEN || topic_len == 0 ||
@@ -282,8 +328,6 @@ static esp_err_t set_portal_config_locked(const char *ssid, const char *wifi_pas
         return ESP_ERR_INVALID_ARG;
     if (app_config_display_hostname(display_name, (char[33]){0}, 33) != ESP_OK)
         return ESP_ERR_INVALID_ARG;
-    for (size_t i = 0; i < ssid_len; ++i) if ((unsigned char)ssid[i] < 0x20 || ssid[i] == 0x7f) return ESP_ERR_INVALID_ARG;
-    for (size_t i = 0; i < wifi_pass_len; ++i) if ((unsigned char)wifi_password[i] < 0x20 || wifi_password[i] == 0x7f) return ESP_ERR_INVALID_ARG;
     for (size_t i = 0; i < name_len; ++i) if ((unsigned char)display_name[i] < 0x20 || display_name[i] == 0x7f) return ESP_ERR_INVALID_ARG;
     for (size_t i = 0; i < uri_len; ++i) if ((unsigned char)mqtt_uri[i] < 0x20 || mqtt_uri[i] == 0x7f) return ESP_ERR_INVALID_ARG;
     for (size_t i = 0; i < user_len; ++i) if ((unsigned char)mqtt_username[i] < 0x20 || mqtt_username[i] == 0x7f) return ESP_ERR_INVALID_ARG;
@@ -298,11 +342,27 @@ static esp_err_t set_portal_config_locked(const char *ssid, const char *wifi_pas
         unsigned char c = (unsigned char)mqtt_ca_certificate[i];
         if ((c < 0x20 && c != '\n' && c != '\r') || c == 0x7f) return ESP_ERR_INVALID_ARG;
     }
+    if (wireguard != NULL && wireguard[0] != '\0') {
+        wireguard_settings_t settings;
+        if (strnlen(wireguard, WIREGUARD_TEXT_MAX_LEN + 1) > WIREGUARD_TEXT_MAX_LEN ||
+            wireguard_config_parse(wireguard, &settings) != NULL) return ESP_ERR_INVALID_ARG;
+    }
 
+    const wifi_network_t *first = &networks->items[0];
+    stored_networks_t *stored = calloc(1, sizeof(*stored));
+    if (stored == NULL) return ESP_ERR_NO_MEM;
+    stored->version = STORED_NETWORKS_VERSION;
+    stored->networks = *networks;
     nvs_handle_t handle;
-    ESP_RETURN_ON_ERROR(nvs_open(RUNTIME_CONFIG_NAMESPACE, NVS_READWRITE, &handle), TAG, "Open portal config");
-    esp_err_t ret = nvs_set_str(handle, "wifi_ssid", ssid);
-    if (ret == ESP_OK) ret = nvs_set_str(handle, "wifi_pass", wifi_password);
+    esp_err_t ret = nvs_open(RUNTIME_CONFIG_NAMESPACE, NVS_READWRITE, &handle);
+    if (ret != ESP_OK) {
+        free(stored);
+        return ret;
+    }
+    ret = nvs_set_blob(handle, RUNTIME_NETWORKS_KEY, stored, sizeof(*stored));
+    free(stored);
+    if (ret == ESP_OK) ret = nvs_set_str(handle, "wifi_ssid", first->ssid);
+    if (ret == ESP_OK) ret = nvs_set_str(handle, "wifi_pass", first->password);
     if (ret == ESP_OK) ret = nvs_set_str(handle, "display_name", display_name);
     if (ret == ESP_OK) ret = nvs_set_str(handle, "mqtt_uri", mqtt_uri);
     if (ret == ESP_OK) ret = nvs_set_str(handle, "mqtt_user", mqtt_username);
@@ -311,20 +371,16 @@ static esp_err_t set_portal_config_locked(const char *ssid, const char *wifi_pas
     if (ret == ESP_OK) ret = nvs_set_str(handle, "base_topic", base_topic);
     if (ret == ESP_OK) ret = nvs_set_u8(handle, "mqtt_tls", require_tls ? 1 : 0);
     if (ret == ESP_OK) ret = nvs_set_str(handle, RUNTIME_SCREENSHOT_TOKEN_KEY, screenshot_token);
-    if (ret == ESP_OK) {
-        if (ca_len != 0) ret = nvs_set_str(handle, "mqtt_ca", mqtt_ca_certificate);
-        else {
-            ret = nvs_erase_key(handle, "mqtt_ca");
-            if (ret == ESP_ERR_NVS_NOT_FOUND) ret = ESP_OK;
-        }
-    }
+    if (ret == ESP_OK) ret = set_or_erase(handle, "mqtt_ca", mqtt_ca_certificate);
+    if (ret == ESP_OK && wireguard != NULL) ret = set_or_erase(handle, RUNTIME_WIREGUARD_KEY, wireguard);
     if (ret == ESP_OK) ret = nvs_commit(handle);
     nvs_close(handle);
     if (ret != ESP_OK) return ret;
     config_snapshot_t *next = config_begin_update();
     app_config_t *config = &next->config;
-    strlcpy(config->wifi_ssid, ssid, sizeof(config->wifi_ssid));
-    strlcpy(config->wifi_password, wifi_password, sizeof(config->wifi_password));
+    s_networks = *networks;
+    strlcpy(config->wifi_ssid, first->ssid, sizeof(config->wifi_ssid));
+    strlcpy(config->wifi_password, first->password, sizeof(config->wifi_password));
     strlcpy(config->display_name, display_name, sizeof(config->display_name));
     strlcpy(config->mqtt_uri, mqtt_uri, sizeof(config->mqtt_uri));
     strlcpy(config->mqtt_username, mqtt_username, sizeof(config->mqtt_username));
@@ -341,9 +397,25 @@ static esp_err_t set_portal_config_locked(const char *ssid, const char *wifi_pas
     }
     snapshot_set_token(next, screenshot_token);
     config_publish(next);
-    ESP_LOGI(TAG, "Portal configuration committed (Wi-Fi SSID length %u, MQTT %s)",
-             (unsigned)ssid_len, mqtt_uri[0] != '\0' ? "configured" : "not configured");
+    ESP_LOGI(TAG, "Portal configuration committed (%u Wi-Fi networks, MQTT %s)",
+             (unsigned)networks->count, mqtt_uri[0] != '\0' ? "configured" : "not configured");
     return ESP_OK;
+}
+
+bool app_config_get_wireguard(wireguard_settings_t *settings) {
+    char *text = malloc(WIREGUARD_TEXT_MAX_LEN + 1);
+    nvs_handle_t handle;
+    if (text == NULL || nvs_open(RUNTIME_CONFIG_NAMESPACE, NVS_READONLY, &handle) != ESP_OK) {
+        free(text);
+        return false;
+    }
+    size_t size = WIREGUARD_TEXT_MAX_LEN + 1;
+    const esp_err_t err = nvs_get_str(handle, RUNTIME_WIREGUARD_KEY, text, &size);
+    nvs_close(handle);
+    const char *problem = err == ESP_OK ? wireguard_config_parse(text, settings) : NULL;
+    if (problem != NULL) ESP_LOGE(TAG, "Stored tunnel settings ignored: %s", problem);
+    free(text);
+    return err == ESP_OK && problem == NULL;
 }
 
 static esp_err_t set_screenshot_token_locked(const char *token) {
@@ -363,33 +435,20 @@ static esp_err_t set_screenshot_token_locked(const char *token) {
     return ESP_OK;
 }
 
+static esp_err_t erase_partition(const char *partition) {
+    esp_err_t ret = nvs_flash_deinit_partition(partition);
+    if (ret == ESP_OK || ret == ESP_ERR_NVS_NOT_INITIALIZED) ret = nvs_flash_erase_partition(partition);
+    if (ret == ESP_ERR_NOT_FOUND) return ESP_OK;
+    return ret == ESP_OK ? nvs_flash_init_partition(partition) : ret;
+}
+
+/* Erasing single keys only marks them as unused: a reader of the flash would
+ * still find the passwords, also in the copy that the Wi-Fi driver of older
+ * firmware kept. Both partitions are therefore erased as a whole. "appcfg" may
+ * hold credentials from a prepared factory image. */
 static esp_err_t reset_runtime_locked(void) {
-    nvs_handle_t handle;
-    esp_err_t ret = nvs_open(RUNTIME_CONFIG_NAMESPACE, NVS_READWRITE, &handle);
-    if (ret == ESP_ERR_NVS_NOT_FOUND) ret = ESP_OK;
-    else if (ret == ESP_OK) {
-        ret = nvs_erase_all(handle);
-        if (ret == ESP_OK) ret = nvs_commit(handle);
-        nvs_close(handle);
-    }
-    if (ret != ESP_OK) return ret;
-    /* A signed factory image may contain credentials in the dedicated appcfg
-     * partition. Reset must remove those as well as runtime overrides. */
-    nvs_handle_t factory_handle;
-    ret = nvs_open_from_partition(APP_CONFIG_PARTITION, APP_CONFIG_NAMESPACE, NVS_READWRITE, &factory_handle);
-    if (ret == ESP_ERR_NVS_NOT_FOUND) ret = ESP_OK;
-    else if (ret == ESP_OK) {
-        ret = nvs_erase_all(factory_handle);
-        if (ret == ESP_OK) ret = nvs_commit(factory_handle);
-        nvs_close(factory_handle);
-    }
-    if (ret != ESP_OK) {
-        esp_err_t deinit_ret = nvs_flash_deinit_partition(APP_CONFIG_PARTITION);
-        if (deinit_ret == ESP_OK || deinit_ret == ESP_ERR_NVS_NOT_INITIALIZED) {
-            ret = nvs_flash_erase_partition(APP_CONFIG_PARTITION);
-            if (ret == ESP_ERR_NOT_FOUND) ret = ESP_OK;
-        }
-    }
+    esp_err_t ret = erase_partition(APP_CONFIG_PARTITION);
+    if (ret == ESP_OK) ret = erase_partition(NVS_DEFAULT_PART_NAME);
     if (ret != ESP_OK) return ret;
     nvs_handle_t marker_handle;
     if (nvs_open(RUNTIME_CONFIG_NAMESPACE, NVS_READWRITE, &marker_handle) == ESP_OK) {
@@ -402,8 +461,31 @@ static esp_err_t reset_runtime_locked(void) {
     next->screenshot_token[0] = '\0';
     config_publish(next);
     s_runtime_mqtt_ca[0] = '\0';
-    ESP_LOGI(TAG, "Runtime configuration erased; setup AP will start after reboot");
+    memset(&s_networks, 0, sizeof(s_networks));
+    ESP_LOGI(TAG, "Settings erased; setup AP will start after reboot");
     return ESP_OK;
+}
+
+esp_err_t app_config_get_setup_code(char *code, size_t size) {
+    nvs_handle_t handle;
+    esp_err_t ret = nvs_open(RUNTIME_CONFIG_NAMESPACE, NVS_READONLY, &handle);
+    if (ret != ESP_OK) return ret;
+    ret = nvs_get_str(handle, RUNTIME_SETUP_CODE_KEY, code, &size);
+    nvs_close(handle);
+    return ret;
+}
+
+esp_err_t app_config_set_setup_code(const char *code) {
+    nvs_handle_t handle;
+    config_lock();
+    esp_err_t ret = nvs_open(RUNTIME_CONFIG_NAMESPACE, NVS_READWRITE, &handle);
+    if (ret == ESP_OK) {
+        ret = nvs_set_str(handle, RUNTIME_SETUP_CODE_KEY, code);
+        if (ret == ESP_OK) ret = nvs_commit(handle);
+        nvs_close(handle);
+    }
+    config_unlock();
+    return ret;
 }
 
 esp_err_t app_config_display_hostname(const char *display_name, char *hostname, size_t hostname_size) {
@@ -508,15 +590,16 @@ esp_err_t app_config_set_pages(const char *json) {
     return result;
 }
 
-esp_err_t app_config_set_portal_config(const char *ssid, const char *wifi_password,
+esp_err_t app_config_set_portal_config(const wifi_networks_t *networks,
                                        const char *display_name, const char *mqtt_uri,
                                        const char *mqtt_username, const char *mqtt_password,
                                        bool require_tls, const char *discovery_prefix,
                                        const char *base_topic, const char *screenshot_token,
-                                       const char *mqtt_ca_certificate) {    config_lock();
-    const esp_err_t result = set_portal_config_locked(ssid, wifi_password, display_name, mqtt_uri, mqtt_username,
+                                       const char *mqtt_ca_certificate, const char *wireguard) {
+    config_lock();
+    const esp_err_t result = set_portal_config_locked(networks, display_name, mqtt_uri, mqtt_username,
                                                       mqtt_password, require_tls, discovery_prefix, base_topic,
-                                                      screenshot_token, mqtt_ca_certificate);
+                                                      screenshot_token, mqtt_ca_certificate, wireguard);
     config_unlock();
     return result;
 }

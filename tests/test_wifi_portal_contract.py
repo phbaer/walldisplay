@@ -8,7 +8,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "src/setup_portal.c").read_text()
 WIFI = (ROOT / "src/wifi_manager.c").read_text()
-HANDLERS = ("portal_get", "portal_scan", "portal_status", "portal_redirect", "portal_post", "portal_reset")
+APP = (ROOT / "src/app_main.c").read_text()
+HANDLERS = ("portal_get", "portal_scan", "portal_status", "portal_redirect", "portal_post", "portal_reset",
+            "portal_unlock")
 
 
 def _function(signature: str, source: str = SOURCE) -> str:
@@ -18,24 +20,54 @@ def _function(signature: str, source: str = SOURCE) -> str:
 
 
 def _handler(name: str) -> str:
-    return _function(f"static esp_err_t {name}(httpd_req_t *req)")
+    return _function(f"static esp_err_t {name}(httpd_req_t *req) {{")
 
 
 class WifiPortalContractTests(unittest.TestCase):
-    def test_all_portal_routes_refresh_inactivity_window(self):
+    def test_use_of_the_page_refreshes_the_inactivity_window(self):
         for handler in HANDLERS:
-            self.assertIn("portal_activity();", _handler(handler), handler)
+            # Phones request the redirected addresses by themselves.
+            self.assertEqual("portal_activity();" in _handler(handler), handler != "portal_redirect", handler)
+
+    def test_a_configured_panel_needs_its_setup_code(self):
+        for handler in ("portal_scan", "portal_status", "portal_post"):
+            lines = [line.strip() for line in _handler(handler).splitlines()]
+            self.assertEqual(lines[2], "if (!portal_unlocked(req)) return portal_locked(req);", handler)
+        page = _handler("portal_get")
+        self.assertLess(page.index('if (!portal_unlocked(req)) return portal_send_code_page(req, "");'),
+                        page.index("app_config_get()"))
+        self.assertIn("if (!setup_access_code_required()) return true;", _function("static bool portal_unlocked("))
+        self.assertIn("HttpOnly; SameSite=Strict", _handler("portal_unlock"))
+        self.assertIn("setup_access_end_session();", _function("esp_err_t wifi_manager_stop_ap(void)", WIFI))
+
+    def test_saved_secrets_are_never_sent_to_the_page(self):
+        for sender in (_handler("portal_get"), _function("static void portal_networks_html("), _handler("portal_status")):
+            for secret in ("password)", "->mqtt_password", "->wifi_password", "->password", "config->screenshot_token"):
+                self.assertNotIn(secret, sender)
+
+    def test_setup_opens_by_itself_only_after_a_loss_of_power(self):
+        self.assertIn("reason == ESP_RST_POWERON || reason == ESP_RST_BROWNOUT;", APP)
+        self.assertIn("if (!wifi_manager_ap_active() && started_by_power() &&", APP)
+        self.assertEqual(APP.count("wifi_manager_start_ap()"), 2)  # the watch and the Home Assistant switch
+        self.assertEqual(APP.count("xTaskCreate(setup_watch_task"), 1)
+
+    def test_the_setup_code_is_not_logged_or_retained(self):
+        self.assertIn('publish_runtime_topic("state/config/setup_code", setup_access_code(), false)', APP)
+        for source in (SOURCE, APP, (ROOT / "src/setup_access.c").read_text()):
+            for line in source.splitlines():
+                if "ESP_LOG" in line:
+                    self.assertNotIn("s_code", line)
+                    self.assertNotIn("setup_access_code", line)
 
     def test_all_portal_routes_are_limited_to_the_setup_ap(self):
         for handler in HANDLERS:
             first = _handler(handler).split("{", 1)[1].strip().splitlines()[0]
             self.assertEqual(first, "if (!portal_request_from_ap(req)) return portal_forbidden(req);", handler)
 
-    def test_ap_password_is_not_derived_from_the_mac(self):
-        start = WIFI.index("esp_err_t wifi_manager_start_ap(void)")
-        self.assertNotIn("mac[", WIFI[start:].split("config.ap.password", 1)[1].split(";", 1)[0])
-        credentials = WIFI[WIFI.index("esp_err_t wifi_manager_get_ap_credentials("):]
-        self.assertNotIn("mac[2]", credentials)
+    def test_ap_password_is_random_and_protected_by_wpa3_where_possible(self):
+        start = _function("esp_err_t wifi_manager_start_ap(void)", WIFI)
+        self.assertIn("setup_access_random_code(s_ap_password);", start)
+        self.assertIn("WIFI_AUTH_WPA2_WPA3_PSK", start)
 
     def test_idle_timeout_keeps_the_ap_of_an_unprovisioned_panel(self):
         self.assertIn("if (s_ap_active && !s_provisioning_mode) {", WIFI)
@@ -43,17 +75,23 @@ class WifiPortalContractTests(unittest.TestCase):
     def test_portal_never_logs_the_broker_uri(self):
         self.assertNotIn("'%s'\", mqtt_uri", SOURCE)
 
-    def test_stored_mqtt_password_requires_unchanged_trust(self):
-        post = _handler("portal_post")
-        self.assertIn("if (mqtt_password[0] == '\\0' && same_broker_trust)", post)
-        trust = post[post.index("const bool same_broker_trust"):post.index("if (password[0] ==")]
-        for term in ("same_wifi", "current->mqtt_uri", "current->mqtt_username",
-                     "current->mqtt_ca_certificate", "current->mqtt_require_tls"):
-            self.assertIn(term, trust)
+    def test_stored_mqtt_password_stays_with_its_broker(self):
+        form = _function("static const char *portal_read_form(")
+        trust = form[form.index("const bool same_broker"):]
+        self.assertIn("if (same_broker) strlcpy(form->mqtt_password, current->mqtt_password", trust)
+        for term in ("current->mqtt_uri", "current->mqtt_username", "current->mqtt_ca_certificate", "current->mqtt_require_tls"):
+            self.assertIn(term, trust.split(";", 1)[0])
+
+    def test_tunnel_keys_are_never_sent_back(self):
+        page = _handler("portal_get")
+        for secret in ("private_key", "preshared_key"):
+            self.assertNotIn(secret, SOURCE)
+        self.assertIn("None is set up.", page)
 
     def test_blank_passwords_keep_the_saved_ones(self):
         """Browsers submit an untouched password field as an empty value."""
-        self.assertIn("if (password[0] == '\\0' && same_wifi)", _handler("portal_post"))
+        self.assertIn("if (form->password[0] == '\\0' && index >= 0)",
+                      _function("static const char *portal_read_networks("))
 
     def test_full_length_credentials_reach_the_driver(self):
         self.assertNotIn("sta.ssid) - 1", WIFI)
@@ -63,7 +101,7 @@ class WifiPortalContractTests(unittest.TestCase):
         self.assertNotIn("INADDR_ANY", SOURCE)
 
     def test_only_the_portal_itself_may_change_settings(self):
-        for handler in ("portal_post", "portal_reset"):
+        for handler in ("portal_post", "portal_reset", "portal_unlock"):
             self.assertIn("if (!portal_origin_allowed(req)) return portal_foreign_origin(req);", _handler(handler))
         defines = "".join(line + "\n" for line in SOURCE.splitlines() if line.startswith("#define PORTAL_"))
         harness = r'''
@@ -98,7 +136,7 @@ int main(void) {
 
     def test_password_escaping_and_form_fields(self):
         """Compile the portal's pure helpers and exercise them on the host."""
-        helpers = _function("static void ap_password_generate(void)", WIFI) + "".join(_function(name) for name in (
+        helpers = "".join(_function(name) for name in (
             "static void html_escape(",
             "static int hex_digit(", "static void form_url_decode(", "static bool form_field("))
         harness = r'''
@@ -108,14 +146,6 @@ int main(void) {
 #include <string.h>
 #include <stdlib.h>
 #define ESP_OK 0
-#define AP_PASSWORD_LEN 14
-static char s_ap_password[AP_PASSWORD_LEN + 1];
-static unsigned random_calls;
-static void esp_fill_random(void *buffer, size_t length) {
-    /* Start in the rejected tail, then walk the whole accepted range. */
-    static uint8_t next = 248;
-    assert(length == 1); *(uint8_t *)buffer = next; next = (uint8_t)(next + 37); ++random_calls;
-}
 static size_t strlcpy(char *dest, const char *source, size_t size) {
     const size_t length = strlen(source);
     if (size) { const size_t n = length < size - 1 ? length : size - 1; memcpy(dest, source, n); dest[n] = 0; }
@@ -140,17 +170,6 @@ static int httpd_query_key_value(const char *query, const char *key, char *value
 }
 ''' + helpers + r'''
 int main(void) {
-    ap_password_generate();
-    assert(strlen(s_ap_password) == AP_PASSWORD_LEN && random_calls > 12);
-    for (size_t i = 0; i < AP_PASSWORD_LEN; ++i) {
-        if (i == 4 || i == 9) assert(s_ap_password[i] == '-');
-        else assert(strchr("abcdefghjkmnpqrstuvwxyz23456789", s_ap_password[i]) != NULL);
-    }
-    char first[AP_PASSWORD_LEN + 1];
-    strcpy(first, s_ap_password);
-    ap_password_generate();
-    assert(strcmp(first, s_ap_password) == 0);
-
     /* A heap buffer must be escaped with its real size, not sizeof(pointer). */
     const size_t size = 64;
     char *escaped = malloc(size);
@@ -190,6 +209,13 @@ int main(void) {
         body = SOURCE[start:end]
         self.assertNotIn("wifi_password", body)
         self.assertNotIn("mqtt_password", body)
+
+    def test_filling_in_the_form_counts_as_activity(self):
+        # Otherwise the panel looks for its networks again and the phone loses the page.
+        page = SOURCE[SOURCE.index("<script>"):]
+        self.assertIn("form.addEventListener('input',()=>{if(Date.now()-used>30000)", page)
+        self.assertIn("fetch('/api/status',{cache:'no-store'})", page)
+        self.assertIn("portal_activity();", _function("static esp_err_t portal_status(httpd_req_t *req)"))
 
     def test_timeout_is_activity_based(self):
         self.assertIn("wifi_manager_ap_activity();", _function("static void portal_activity(void)"))

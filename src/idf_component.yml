@@ -23,3 +23,6 @@ dependencies:
     version: "^1.7.19"
   joltwallet/littlefs:
     version: "1.22.3"
+  wireguard:
+    git: https://github.com/droscy/esp_wireguard.git
+    version: d28ada53064ef1dc5a28395be370eb01fc7b4a1b

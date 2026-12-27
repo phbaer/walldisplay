@@ -11,7 +11,7 @@ from probatio import to_field_list
 import voluptuous as vol
 
 from custom_components.walldisplay_sync import configuration as conf
-from custom_components.walldisplay_sync.config_flow import MENU_OPTIONS, SETUP_MENU_OPTIONS, WallDisplayConfigFlow
+from custom_components.walldisplay_sync.config_flow import OPTIONS_MENU_OPTIONS, SETUP_MENU_OPTIONS, WallDisplayConfigFlow
 from custom_components.walldisplay_sync.pages import grid_configured, grid_payload
 from custom_components.walldisplay_sync.symbols import (
     AUTO_SYMBOL, BUTTON_SYMBOLS, DEVICE_CLASS_SYMBOLS, NO_SYMBOL, chip_symbol, chip_symbol_options, symbol_name, symbol_options)
@@ -125,7 +125,7 @@ class FormTests(unittest.IsolatedAsyncioTestCase):
         root = ROOT / "custom_components/walldisplay_sync"
         strings = json.loads((root / "strings.json").read_text())
         self.assertEqual(strings, json.loads((root / "translations/en.json").read_text()))
-        for flow, options in (("config", SETUP_MENU_OPTIONS), ("options", MENU_OPTIONS)):
+        for flow, options in (("config", SETUP_MENU_OPTIONS), ("options", OPTIONS_MENU_OPTIONS)):
             self.assertEqual(set(strings[flow]["step"]["configure"]["menu_options"]), set(options))
         self.assertEqual(strings["options"]["step"]["configure_no_device"]["menu_options"],
                          strings["options"]["step"]["configure"]["menu_options"])

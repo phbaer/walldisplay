@@ -29,12 +29,30 @@ cc -std=c11 -Wall -Wextra -Werror -Iinclude \
     src/ota_request.c src/security_policy.c managed_components/espressif__cjson/cJSON/cJSON.c \
     tests/test_ota_request.c -lm -o "$test_binary"
 "$test_binary"
+cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Iinclude \
+    src/network_time.c tests/test_network_time.c -o "$test_binary"
+"$test_binary"
+cc -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -Iinclude \
+    src/wireguard_config.c tests/test_wireguard_config.c -o "$test_binary"
+"$test_binary"
+cc -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -Iinclude \
+    src/wifi_networks.c tests/test_wifi_networks.c -o "$test_binary"
+"$test_binary"
+cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Iinclude \
+    src/setup_access.c tests/test_setup_access.c -o "$test_binary"
+"$test_binary"
+cc -std=gnu11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -Itests/stubs -Iinclude \
+    tests/test_setup_portal.c src/wifi_networks.c src/wireguard_config.c -o "$test_binary"
+"$test_binary" "$@"
+cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Iinclude \
+    src/dns_servers.c tests/test_dns_servers.c -o "$test_binary"
+"$test_binary"
 cc -std=c11 -Wall -Wextra -Werror -Iinclude \
     src/panel_topics.c tests/test_panel_topics.c -o "$test_binary"
 "$test_binary"
-cc -std=c11 -Wall -Wextra -Werror -Itests/stubs -Iinclude \
+cc -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -Itests/stubs -Iinclude \
     -Imanaged_components/espressif__cjson/cJSON \
-    tests/test_config_persistence.c src/page_manager.c \
+    tests/test_config_persistence.c src/page_manager.c src/wireguard_config.c src/wifi_networks.c \
     managed_components/espressif__cjson/cJSON/cJSON.c -lm -o "$test_binary"
 "$test_binary"
 cc -std=c11 -Wall -Wextra -Werror -Iinclude \

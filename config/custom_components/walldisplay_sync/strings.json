@@ -440,6 +440,7 @@
           "grid": "Buttons page",
           "screenshots": "Screenshots",
           "updates": "Firmware updates",
+          "setup_code": "Setup code",
           "yaml": "YAML configuration"
         }
       },
@@ -456,6 +457,7 @@
           "grid": "Buttons page",
           "screenshots": "Screenshots",
           "updates": "Firmware updates",
+          "setup_code": "Setup code",
           "yaml": "YAML configuration"
         }
       },
@@ -856,6 +858,14 @@
           "configuration": "Configuration"
         },
         "submit": "Save"
+      },
+      "setup_code": {
+        "title": "Setup code",
+        "description": "The panel's setup page asks for this code before it shows or changes anything:\n\n**{code}**\n\nHome Assistant keeps the last code the panel sent, so you can look it up here while the panel is offline. Without it, the only way in is to erase the panel."
+      },
+      "setup_code_missing": {
+        "title": "Setup code",
+        "description": "The panel has not sent its setup code yet. It does so when it connects, with firmware 1.4.0 or later."
       }
     },
     "error": {

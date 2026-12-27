@@ -27,8 +27,11 @@ repeating it. Documents are grouped by purpose:
 ## Explanation
 
 - [Threat model](explanation/threat-model.md): assets, actors, and the accepted setup access point decision.
+- [Known limitations](explanation/known-limitations.md): what the panel does not do or
+  protect, above all at a remote location.
 - [Hardware, display pipeline, and firmware updates](explanation/hardware-and-updates.md)
 - Architecture: the [README architecture section](../README.md#architecture).
+- [WireGuard tunnel](plans/wireguard.md): design and trial results.
 - Implementation notes with fixed release selections and verification status:
   [IPv6](plans/ipv6.md), [setup portal hardening](plans/setup-portal-hardening.md),
   [firmware structure](plans/firmware-structure.md),

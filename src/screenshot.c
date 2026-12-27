@@ -1,4 +1,5 @@
 #include "walldisplay/network_client.h"
+#include "walldisplay/tunnel.h"
 #include "walldisplay/screenshot.h"
 #include "walldisplay/app_config.h"
 #include "walldisplay/security_policy.h"
@@ -89,7 +90,13 @@ static void publish_status(const char *state, size_t bytes, const char *name, es
 
     char url[128] = "";
     char host[48];
-    if (name != NULL && network_station_http_host(host, sizeof(host)) == ESP_OK) {
+    tunnel_status_t tunnel;
+    tunnel_get_status(&tunnel);
+    /* With the tunnel up, Home Assistant may be able to reach only its address. */
+    esp_err_t host_err = ESP_OK;
+    if (tunnel.state == TUNNEL_CONNECTED) strlcpy(host, tunnel.address, sizeof(host));
+    else host_err = network_station_http_host(host, sizeof(host));
+    if (name != NULL && host_err == ESP_OK) {
         snprintf(url, sizeof(url), "http://%s:%u" SCREENSHOT_URI "?name=%s", host, SCREENSHOT_HTTP_PORT, name);
     }
 

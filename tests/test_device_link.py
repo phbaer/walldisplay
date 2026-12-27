@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from custom_components.walldisplay_sync.config_flow import MENU_OPTIONS, WallDisplayOptionsFlow
+from custom_components.walldisplay_sync.config_flow import OPTIONS_MENU_OPTIONS, WallDisplayOptionsFlow
 from custom_components.walldisplay_sync.device import async_setup_device_link
 from custom_components.walldisplay_sync.runtime import WallDisplayRuntime
 
@@ -107,14 +107,14 @@ def test_configure_menu_links_to_the_mqtt_device(tmp_path):
         with patch.object(devices, 'async_schedule_save'):
             result = await flow.async_step_init()
             assert result['step_id'] == 'configure_no_device'
-            assert result['menu_options'] == MENU_OPTIONS
+            assert result['menu_options'] == OPTIONS_MENU_OPTIONS
             # The firmware announces the topic without a trailing slash.
             device = devices.async_get_or_create(
                 config_entry_id=mqtt_entry.entry_id,
                 identifiers=WallDisplayRuntime(hass, 'wd/Test', 'Panel', 'wd/Test').device_identifiers)
             result = await flow.async_step_configure()
         assert result['step_id'] == 'configure'
-        assert result['menu_options'] == MENU_OPTIONS
+        assert result['menu_options'] == OPTIONS_MENU_OPTIONS
         assert result['description_placeholders'] == {'device_url': f'/config/devices/device/{device.id}'}
     asyncio.run(run())
 

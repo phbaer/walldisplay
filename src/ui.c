@@ -1,4 +1,5 @@
 #include "walldisplay/network_client.h"
+#include "walldisplay/tunnel.h"
 #include "walldisplay/ui.h"
 #include "walldisplay/mqtt_app.h"
 
@@ -57,7 +58,8 @@ enum { UI_LINK_WIFI, UI_LINK_MQTT, UI_LINK_HA, UI_LINK_COUNT };
 typedef enum {
     ABOUT_NAME, ABOUT_FIRMWARE, ABOUT_BUILD, ABOUT_CONTRACT, ABOUT_MODEL, ABOUT_UPTIME, ABOUT_RESET,
     ABOUT_HOSTNAME, ABOUT_IPV4, ABOUT_IPV6, ABOUT_IPV6_LL, ABOUT_MAC, ABOUT_WIFI, ABOUT_WIFI_CREDENTIALS,
-    ABOUT_MQTT, ABOUT_AP_SSID, ABOUT_AP_PASSWORD, ABOUT_AP_PORTAL, ABOUT_ROW_COUNT,
+    ABOUT_MQTT, ABOUT_AP_SSID, ABOUT_AP_PASSWORD, ABOUT_AP_PORTAL,
+    ABOUT_TUNNEL, ABOUT_TUNNEL_ADDRESS, ABOUT_TUNNEL_SERVER, ABOUT_TUNNEL_HANDSHAKE, ABOUT_ROW_COUNT,
 } about_row_t;
 
 static const char *TAG = "ui";
@@ -94,6 +96,7 @@ static int s_wifi_level = -1;  /* Lit signal arcs 0..3 while connected; -1 when 
 static lv_timer_t *s_wifi_level_timer;
 static lv_obj_t *s_about_values[ABOUT_ROW_COUNT];
 static lv_obj_t *s_about_ap_section;
+static lv_obj_t *s_about_tunnel_section;
 static lv_obj_t *s_about_qr;
 static bool s_about_qr_ap_active;
 static lv_timer_t *s_about_refresh_timer;
@@ -661,6 +664,19 @@ static lv_obj_t *create_about_section(lv_obj_t *parent, const char *title) {
     return label;
 }
 
+/* A section with its rows in one object, to show and hide them together. */
+static lv_obj_t *create_about_group(lv_obj_t *parent, const char *title) {
+    lv_obj_t *group = lv_obj_create(parent);
+    lv_obj_remove_style_all(group);
+    lv_obj_set_size(group, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_layout(group, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(group, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(group, 3, 0);
+    lv_obj_set_scrollable(group, false);
+    create_about_section(group, title);
+    return group;
+}
+
 static lv_obj_t *create_about_row(lv_obj_t *parent, const char *key) {
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
@@ -695,14 +711,7 @@ static void create_about_page(void) {
     style_scrollbar(s_about_page);
 
     /* The setup access point section comes first while it is active. */
-    s_about_ap_section = lv_obj_create(s_about_page);
-    lv_obj_remove_style_all(s_about_ap_section);
-    lv_obj_set_size(s_about_ap_section, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_layout(s_about_ap_section, LV_LAYOUT_FLEX);
-    lv_obj_set_flex_flow(s_about_ap_section, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s_about_ap_section, 3, 0);
-    lv_obj_set_scrollable(s_about_ap_section, false);
-    create_about_section(s_about_ap_section, "Setup access point");
+    s_about_ap_section = create_about_group(s_about_page, "Setup access point");
     s_about_qr = lv_qrcode_create(s_about_ap_section);
     if (s_about_qr != NULL) lv_qrcode_set_size(s_about_qr, 128);
     s_about_values[ABOUT_AP_SSID] = create_about_row(s_about_ap_section, "SSID");
@@ -727,6 +736,12 @@ static void create_about_page(void) {
     create_about_section(s_about_page, "Network");
     for (size_t i = 0; i < sizeof(network_rows) / sizeof(network_rows[0]); ++i)
         s_about_values[network_rows[i].row] = create_about_row(s_about_page, network_rows[i].key);
+    s_about_tunnel_section = create_about_group(s_about_page, "WireGuard");
+    s_about_values[ABOUT_TUNNEL] = create_about_row(s_about_tunnel_section, "Tunnel");
+    s_about_values[ABOUT_TUNNEL_ADDRESS] = create_about_row(s_about_tunnel_section, "Address");
+    s_about_values[ABOUT_TUNNEL_SERVER] = create_about_row(s_about_tunnel_section, "Server");
+    s_about_values[ABOUT_TUNNEL_HANDSHAKE] = create_about_row(s_about_tunnel_section, "Last handshake");
+    lv_obj_set_hidden(s_about_tunnel_section, true);
 }
 
 static void set_about_value(about_row_t row, const char *text) {
@@ -734,8 +749,24 @@ static void set_about_value(about_row_t row, const char *text) {
         lv_label_set_text(s_about_values[row], text);
 }
 
+static void refresh_about_tunnel(void) {
+    static const char *const states[] = {"off", "not used on this network", "waiting for the time", "connecting", "connected", "failed"};
+    tunnel_status_t tunnel;
+    tunnel_get_status(&tunnel);
+    lv_obj_set_hidden(s_about_tunnel_section, tunnel.state == TUNNEL_OFF);
+    if (tunnel.state == TUNNEL_OFF) return;
+    char handshake[32] = "none yet";
+    if (tunnel.handshake_age_s >= 60) snprintf(handshake, sizeof(handshake), "%d min ago", tunnel.handshake_age_s / 60);
+    else if (tunnel.handshake_age_s >= 0) snprintf(handshake, sizeof(handshake), "%d s ago", tunnel.handshake_age_s);
+    set_about_value(ABOUT_TUNNEL, states[tunnel.state]);
+    set_about_value(ABOUT_TUNNEL_ADDRESS, tunnel.address);
+    set_about_value(ABOUT_TUNNEL_SERVER, tunnel.server);
+    set_about_value(ABOUT_TUNNEL_HANDSHAKE, handshake);
+}
+
 static void refresh_about_page(void) {
     if (s_about_page == NULL) return;
+    refresh_about_tunnel();
 
     char mac_text[18] = "unknown";
     uint8_t mac[6] = {0};
@@ -812,7 +843,7 @@ static void refresh_about_page(void) {
     set_about_value(ABOUT_IPV6_LL, ipv6_linklocal_text);
     set_about_value(ABOUT_MAC, mac_text);
     set_about_value(ABOUT_WIFI, wifi_text);
-    set_about_value(ABOUT_WIFI_CREDENTIALS, configuration_state(config->wifi_ssid, "YOUR_WIFI_SSID"));
+    set_about_value(ABOUT_WIFI_CREDENTIALS, app_config_get_networks()->count > 0 ? "configured" : "not configured");
     set_about_value(ABOUT_MQTT, configuration_state(config->mqtt_uri, "mqtts://YOUR_MQTT_BROKER"));
 }
 

@@ -54,6 +54,10 @@ Run each test with the previous known-good configuration present:
 | CA certificate near 3072 bytes | Save succeeds; a longer certificate is rejected with `400` and nothing changes. |
 | Crafted request without `mqtt_password`, changed SSID or CA | The stored MQTT password is not sent; the MQTT test fails authentication. |
 | AP `OFF` then `ON` repeatedly | Captive DNS answers after every restart; no leaked task or socket. |
+| Setup code | A configured panel shows only the code field; no setting appears before the right code; the sixth quick wrong code has to wait. |
+| Opening after a loss of power | With no known network in range, the AP opens about two minutes after the power returns, and not after a restart from Home Assistant. |
+| Several networks | The panel joins the strongest known network, and another known one when that disappears. |
+| Tunnel per network | The About page shows "not used on this network" where the tunnel is off. |
 | Reset/reprovision | Deliberate reset flow clears credentials and returns to setup AP. |
 
 ## OTA sign-off

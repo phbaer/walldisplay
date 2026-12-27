@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16.0)
 set(EXTRA_COMPONENT_DIRS src)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+# WireGuard: the panel's own address plus WIREGUARD_MAX_ROUTES networks.
+idf_build_set_property(COMPILE_DEFINITIONS "CONFIG_WIREGUARD_MAX_SRC_IPS=5" APPEND)
 
 # Embed the exact source revision in the image. CI builds use clean checkouts;
 # local builds with tracked or untracked changes are marked dirty.

@@ -247,7 +247,7 @@ int main(void) {
 
 def test_station_events_and_delayed_mqtt_start(tmp_path):
     source = (ROOT / 'src/wifi_manager.c').read_text()
-    handler = source[source.index('static void wifi_event_handler('):source.index('esp_err_t wifi_manager_start(')]
+    handler = source[source.index('static void wifi_event_handler('):source.index('/* ---- Station')]
     startup = (ROOT / 'src/app_main.c').read_text()
     worker = startup[startup.index('static void network_start_task('):startup.index('void app_main(')]
     harness = r'''
@@ -256,6 +256,7 @@ def test_station_events_and_delayed_mqtt_start(tmp_path):
 #include <stdint.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 typedef int esp_err_t;
 typedef int esp_event_base_t;
 #define ESP_OK 0
@@ -288,9 +289,10 @@ static const char *TAG = "test";
 static int station, foreign;
 static void *s_sta_netif = &station;
 static unsigned bits;
-static bool s_provisioning_mode;
+static atomic_bool s_station_busy;
+static atomic_int s_disconnect_reason;
 static void *s_station_events = &bits;
-static int connected, linklocals;
+static int linklocals;
 static bool ready;
 static int delays, mqtt_starts, task_deletes, mqtt_result;
 static void log_event(const char *tag, const char *format, ...) { (void)tag; (void)format; }
@@ -300,7 +302,6 @@ static void log_event(const char *tag, const char *format, ...) { (void)tag; (vo
 #define ESP_ERROR_CHECK_WITHOUT_ABORT(expr) ((void)(expr))
 static void xEventGroupSetBits(void *group, unsigned value) { assert(group == &bits); bits |= value; }
 static void xEventGroupClearBits(void *group, unsigned value) { assert(group == &bits); bits &= ~value; }
-static esp_err_t esp_wifi_connect(void) { ++connected; return ESP_OK; }
 static esp_err_t esp_netif_create_ip6_linklocal(void *n) { assert(n == &station); ++linklocals; return ESP_OK; }
 static esp_ip6_addr_type_t esp_netif_ip6_get_addr_type(const esp_ip6_addr_t *a) { return a->type; }
 #define pdMS_TO_TICKS(ms) (ms)
@@ -318,6 +319,10 @@ static esp_err_t mqtt_app_start(void (*connected_cb)(void), void (*disconnected_
     assert(ready && connected_cb == on_mqtt_connected && disconnected_cb == on_mqtt_disconnected && message_cb == on_mqtt_message && context == NULL);
     ++mqtt_starts; return mqtt_result;
 }
+static int time_starts, time_result;
+static esp_err_t network_time_start(void) { assert(ready); ++time_starts; return time_result; }
+static esp_err_t tunnel_start(void) { return ESP_OK; }
+static void tunnel_wait(uint32_t timeout_ms) { (void)timeout_ms; }
 static const char *esp_err_to_name(int error) { (void)error; return "error"; }
 '''
     harness += handler + worker + r'''
@@ -330,8 +335,11 @@ int main(void) {
     ip6.ip6_info.ip.type = ESP_IP6_ADDR_IS_UNIQUE_LOCAL;
     wifi_event_handler(NULL, IP_EVENT, IP_EVENT_GOT_IP6, &ip6);
     assert(bits & STA_GOT_IP6_BIT);
-    wifi_event_handler(NULL, WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, NULL);
-    assert(!(bits & STA_READY_BITS) && (bits & STA_DISCONNECTED_BIT) && connected == 1);
+    atomic_store(&s_station_busy, true);
+    wifi_event_sta_disconnected_t lost = {.reason = 201};
+    wifi_event_handler(NULL, WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &lost);
+    assert(!(bits & STA_READY_BITS) && (bits & STA_DISCONNECTED_BIT));
+    assert(!atomic_load(&s_station_busy) && atomic_load(&s_disconnect_reason) == 201);
     ip6.esp_netif = &foreign;
     wifi_event_handler(NULL, IP_EVENT, IP_EVENT_GOT_IP6, &ip6);
     assert(!(bits & STA_READY_BITS));
@@ -343,11 +351,12 @@ int main(void) {
     assert((bits & STA_READY_BITS) == STA_READY_BITS);
     wifi_event_handler(NULL, IP_EVENT, IP_EVENT_STA_LOST_IP, NULL);
     assert(!(bits & STA_GOT_IP_BIT) && (bits & STA_GOT_IP6_BIT));
-    s_provisioning_mode = true;
     wifi_event_handler(NULL, WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, NULL);
-    assert(connected == 1 && !(bits & STA_READY_BITS));
+    assert(!(bits & STA_READY_BITS));
     network_start_task(NULL);
-    assert(delays == 3 && mqtt_starts == 1 && task_deletes == 1);
+    assert(delays == 3 && time_starts == 1 && mqtt_starts == 1 && task_deletes == 1);
+    /* MQTT starts even without network time. */
+    time_result = ESP_FAIL;
     mqtt_result = ESP_FAIL;
     network_start_task(NULL);
     assert(delays == 3 && mqtt_starts == 2 && task_deletes == 2);

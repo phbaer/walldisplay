@@ -2,6 +2,7 @@
 
 #include "walldisplay/app_config.h"
 #include "walldisplay/network_client.h"
+#include "walldisplay/setup_access.h"
 #include "walldisplay/setup_portal.h"
 #include "esp_check.h"
 #include "esp_event.h"
@@ -11,7 +12,6 @@
 #include "esp_mac.h"
 #include "esp_system.h"
 #include "esp_timer.h"
-#include "esp_random.h"
 #include "esp_crt_bundle.h"
 #include "mqtt_client.h"
 #include "freertos/FreeRTOS.h"
@@ -19,9 +19,11 @@
 #include "freertos/semphr.h"
 #include "freertos/event_groups.h"
 
+#include <stdatomic.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static const char *TAG = "wifi_manager";
 static bool s_wifi_started;
@@ -37,13 +39,34 @@ static EventGroupHandle_t s_station_events;
 #define STA_GOT_IP6_BIT BIT2
 #define STA_READY_BITS (STA_GOT_IP_BIT | STA_GOT_IP6_BIT)
 static int64_t s_ap_last_activity_us;
-static wifi_config_t s_saved_station_config;
-static bool s_saved_station_config_valid;
+static _Atomic int64_t s_ap_page_used_us; /* 0 until someone opens the setup page. */
+
+/* Connecting, scanning and testing a candidate exclude each other. The setup
+ * page announces itself first, which makes the connection task give way. */
+static SemaphoreHandle_t s_station_mutex;
+static atomic_int s_station_claims;
+static TaskHandle_t s_connect_task;
+static atomic_bool s_station_busy; /* The driver connects or is connected. */
+static atomic_int s_disconnect_reason;
+static atomic_int s_current_network = -1;
+static bool s_candidate_held;
+
+/* Time to associate and get an address, before another network is tried. */
+#define CONNECT_TIMEOUT_MS 30000
+#define CONNECT_POLL_MS 250
+#define RETRY_DELAY_MS 5000
+/* Each search takes the setup network off its channel for a moment. */
+#define RETRY_DELAY_AP_MS 30000
+/* How long the setup page keeps the panel from changing networks. */
+#define PAGE_IN_USE_US (120LL * 1000LL * 1000LL)
+#define SCAN_RECORDS 32
 
 #define AP_IDLE_TIMEOUT_MS (15U * 60U * 1000U)
-/* Three groups of four symbols; see ap_password_generate(). */
-#define AP_PASSWORD_LEN 14
-static char s_ap_password[AP_PASSWORD_LEN + 1];
+/* The setup network's password must not be derivable from anything the panel
+ * broadcasts: its SSID and BSSID expose the MAC address. It is new after every
+ * boot and shown only on the display and the serial console. Changing the
+ * settings of a configured panel needs the setup code as well. */
+static char s_ap_password[SETUP_CODE_LEN + 1];
 
 static void ap_timeout_task(void *arg) {
     (void)arg;
@@ -73,30 +96,15 @@ static void ap_timeout_task(void *arg) {
 
 void wifi_manager_ap_activity(void) {
     s_ap_last_activity_us = esp_timer_get_time();
+    atomic_store(&s_ap_page_used_us, s_ap_last_activity_us);
     if (s_ap_timeout_task != NULL) {
         xTaskNotifyGive(s_ap_timeout_task);
     }
 }
 
-/* The setup AP password is the only access control of the setup portal, so it
- * must not be derivable from anything the panel broadcasts (its SSID and BSSID
- * expose the MAC address). It is drawn from the hardware RNG once per boot and
- * shown only on the panel display and the serial console. Twelve symbols from
- * a 31-character alphabet without look-alikes give about 59 bits. */
-static void ap_password_generate(void) {
-    static const char alphabet[] = "abcdefghjkmnpqrstuvwxyz23456789";
-    const unsigned symbols = sizeof(alphabet) - 1;
-    if (s_ap_password[0] != '\0') return;
-    size_t out = 0;
-    while (out < AP_PASSWORD_LEN) {
-        if (out == 4 || out == 9) { s_ap_password[out++] = '-'; continue; }
-        uint8_t value;
-        esp_fill_random(&value, sizeof(value));
-        /* Reject the tail of the byte range so every symbol is equally likely. */
-        if (value >= 256U - 256U % symbols) continue;
-        s_ap_password[out++] = alphabet[value % symbols];
-    }
-    s_ap_password[out] = '\0';
+bool wifi_manager_ap_in_use(void) {
+    const int64_t used_us = atomic_load(&s_ap_page_used_us);
+    return s_ap_active && used_us != 0 && esp_timer_get_time() - used_us < PAGE_IN_USE_US;
 }
 
 /* ESP32-S3 accepts quarter-dBm units; 78 is the 19.5 dBm driver maximum.
@@ -109,22 +117,18 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
     if (event_base == WIFI_EVENT) {
         switch (event_id) {
             case WIFI_EVENT_STA_START:
-                ESP_LOGI(TAG, "Wi-Fi station started%s", s_provisioning_mode ? " (provisioning; connection held)" : ", connecting");
-                if (!s_provisioning_mode) esp_wifi_connect();
+                ESP_LOGI(TAG, "Wi-Fi station started");
                 break;
             case WIFI_EVENT_STA_CONNECTED:
                 ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_create_ip6_linklocal(s_sta_netif));
                 break;
             case WIFI_EVENT_STA_DISCONNECTED:
                 if (s_station_events) xEventGroupClearBits(s_station_events, STA_READY_BITS);
-                if (event_data != NULL) {
-                    const wifi_event_sta_disconnected_t *disconnected = event_data;
-                    ESP_LOGW(TAG, "Wi-Fi disconnected, reason %u, retrying", disconnected->reason);
-                } else {
-                    ESP_LOGW(TAG, "Wi-Fi disconnected, retrying");
-                }
+                atomic_store(&s_disconnect_reason,
+                             event_data != NULL ? ((const wifi_event_sta_disconnected_t *)event_data)->reason : 0);
+                ESP_LOGW(TAG, "Wi-Fi disconnected, reason %d", atomic_load(&s_disconnect_reason));
+                atomic_store(&s_station_busy, false);
                 if (s_station_events) xEventGroupSetBits(s_station_events, STA_DISCONNECTED_BIT);
-                if (!s_provisioning_mode) esp_wifi_connect();
                 break;
             default:
                 break;
@@ -151,15 +155,150 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
     }
 }
 
-esp_err_t wifi_manager_start(void) {
-    const app_config_t *config = app_config_get();
-    const bool provisioning = config->wifi_ssid[0] == '\0' || strcmp(config->wifi_ssid, "YOUR_WIFI_SSID") == 0;
-    s_provisioning_mode = provisioning;
+/* ---- Station ------------------------------------------------------------- */
 
+static bool station_claim(TickType_t timeout) {
+    atomic_fetch_add(&s_station_claims, 1);
+    if (s_station_mutex != NULL && xSemaphoreTake(s_station_mutex, timeout) == pdTRUE) return true;
+    atomic_fetch_sub(&s_station_claims, 1);
+    return false;
+}
+
+static void station_release(void) {
+    xSemaphoreGive(s_station_mutex);
+    atomic_fetch_sub(&s_station_claims, 1);
+    if (s_connect_task != NULL) xTaskNotifyGive(s_connect_task);
+}
+
+static void station_leave(void) {
+    if (!atomic_load(&s_station_busy)) return;
+    xEventGroupClearBits(s_station_events, STA_DISCONNECTED_BIT);
+    if (esp_wifi_disconnect() == ESP_OK)
+        (void)xEventGroupWaitBits(s_station_events, STA_DISCONNECTED_BIT, pdFALSE, pdFALSE, pdMS_TO_TICKS(1000));
+    atomic_store(&s_station_busy, false);
+}
+
+/* Connect to one network and wait for an address. Call with the station mutex
+ * held. With give_way, a waiting setup page ends the attempt. */
+static bool station_join(const char *ssid, const char *password, bool give_way) {
+    wifi_config_t config = {0};
+    /* The driver's fields hold a full 32-byte SSID or 64-digit PSK without a
+     * terminating NUL; the structure is zeroed for shorter values. */
+    memcpy(config.sta.ssid, ssid, strnlen(ssid, sizeof(config.sta.ssid)));
+    memcpy(config.sta.password, password, strnlen(password, sizeof(config.sta.password)));
+    /* Open networks are valid and must not be filtered out by the default
+     * threshold; with a password, a weaker network of the same name is refused. */
+    config.sta.threshold.authmode = password[0] == '\0' ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    config.sta.pmf_cfg.capable = true;
+    /* Of several access points with this name, take the strongest. */
+    config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    config.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    station_leave();
+    if (esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK) return false;
+    /* A handshake can fail once on a good network; an absent one cannot succeed. */
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        xEventGroupClearBits(s_station_events, STA_READY_BITS | STA_DISCONNECTED_BIT);
+        atomic_store(&s_station_busy, true);
+        if (esp_wifi_connect() != ESP_OK) {
+            atomic_store(&s_station_busy, false);
+            return false;
+        }
+        EventBits_t bits = 0;
+        for (int waited = 0; waited < CONNECT_TIMEOUT_MS && !(bits & (STA_READY_BITS | STA_DISCONNECTED_BIT)); waited += CONNECT_POLL_MS) {
+            if (give_way && atomic_load(&s_station_claims) > 0) break;
+            bits = xEventGroupWaitBits(s_station_events, STA_READY_BITS | STA_DISCONNECTED_BIT, pdFALSE, pdFALSE,
+                                       pdMS_TO_TICKS(CONNECT_POLL_MS));
+        }
+        if (!(bits & STA_DISCONNECTED_BIT)) {
+            if ((bits & STA_READY_BITS) && network_station_ready()) return true;
+            station_leave();
+            return false;
+        }
+        if (atomic_load(&s_disconnect_reason) == WIFI_REASON_NO_AP_FOUND) return false;
+    }
+    return false;
+}
+
+static esp_err_t station_scan(wifi_ap_record_t *records, uint16_t *count) {
+    const wifi_scan_config_t scan_config = {.scan_type = WIFI_SCAN_TYPE_ACTIVE, .show_hidden = false};
+    const esp_err_t err = esp_wifi_scan_start(&scan_config, true);
+    return err == ESP_OK ? esp_wifi_scan_get_ap_records(count, records) : err;
+}
+
+esp_err_t wifi_manager_scan(wifi_ap_record_t *records, uint16_t *count) {
+    if (!station_claim(pdMS_TO_TICKS(5000))) return ESP_ERR_TIMEOUT;
+    const esp_err_t err = station_scan(records, count);
+    station_release();
+    return err;
+}
+
+/* Order the known networks by what is in range. A single one needs no scan. */
+static size_t networks_in_order(const wifi_networks_t *known, uint8_t order[WIFI_NETWORKS_MAX]) {
+    int8_t signal[WIFI_NETWORKS_MAX];
+    for (size_t i = 0; i < WIFI_NETWORKS_MAX; ++i) signal[i] = WIFI_NETWORK_NOT_SEEN;
+    wifi_ap_record_t *records = known->count > 1 ? calloc(SCAN_RECORDS, sizeof(*records)) : NULL;
+    uint16_t count = SCAN_RECORDS;
+    if (records != NULL && station_scan(records, &count) == ESP_OK) {
+        for (uint16_t i = 0; i < count; ++i) {
+            const int index = wifi_networks_find(known, (const char *)records[i].ssid);
+            if (index >= 0 && records[i].rssi > signal[index]) signal[index] = records[i].rssi;
+        }
+    }
+    free(records);
+    return wifi_networks_order(known, signal, order);
+}
+
+static bool join_known_network(size_t index) {
+    const wifi_network_t *network = &app_config_get_networks()->items[index];
+    if (!station_join(network->ssid, network->password, true)) return false;
+    atomic_store(&s_current_network, (int)index);
+    ESP_LOGI(TAG, "Joined known network %u of %u", (unsigned)index + 1, app_config_get_networks()->count);
+    return true;
+}
+
+static bool join_any_known_network(void) {
+    const wifi_networks_t *known = app_config_get_networks();
+    const int current = atomic_load(&s_current_network);
+    /* After a short outage the same network is usually back at once. */
+    if (current >= 0 && join_known_network((size_t)current)) return true;
+    uint8_t order[WIFI_NETWORKS_MAX];
+    const size_t count = networks_in_order(known, order);
+    for (size_t i = 0; i < count && atomic_load(&s_station_claims) == 0; ++i) {
+        if (join_known_network(order[i])) return true;
+    }
+    return false;
+}
+
+static void connect_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        bool connected = false;
+        /* Changing networks would move the setup network to another channel and
+         * drop the phone of whoever uses the page. */
+        if (!wifi_manager_ap_in_use() && atomic_load(&s_station_claims) == 0 &&
+            xSemaphoreTake(s_station_mutex, portMAX_DELAY) == pdTRUE) {
+            connected = atomic_load(&s_station_busy) || join_any_known_network();
+            xSemaphoreGive(s_station_mutex);
+        }
+        if (connected) {
+            (void)xEventGroupWaitBits(s_station_events, STA_DISCONNECTED_BIT, pdFALSE, pdFALSE, portMAX_DELAY);
+        } else {
+            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(s_ap_active ? RETRY_DELAY_AP_MS : RETRY_DELAY_MS));
+        }
+    }
+}
+
+bool wifi_manager_uses_tunnel(void) {
+    const int current = atomic_load(&s_current_network);
+    return current >= 0 && app_config_get_networks()->items[current].uses_tunnel;
+}
+
+esp_err_t wifi_manager_start(void) {
     if (s_wifi_started) {
         ESP_LOGI(TAG, "Wi-Fi already started");
         return ESP_OK;
     }
+    s_provisioning_mode = app_config_get_networks()->count == 0;
 
     s_sta_netif = esp_netif_create_default_wifi_sta();
     ESP_RETURN_ON_FALSE(s_sta_netif != NULL, ESP_ERR_NO_MEM, TAG, "Failed to create Wi-Fi station interface");
@@ -167,32 +306,17 @@ esp_err_t wifi_manager_start(void) {
 
     wifi_init_config_t wifi_init_cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&wifi_init_cfg), TAG, "esp_wifi_init failed");
+    /* The known networks are the only copy: no second one in the driver's own
+     * storage, and no flash write for every attempt to connect. */
+    ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "esp_wifi_set_storage failed");
     s_station_events = xEventGroupCreate();
-    ESP_RETURN_ON_FALSE(s_station_events != NULL, ESP_ERR_NO_MEM, TAG, "station event group allocation failed");
+    s_station_mutex = xSemaphoreCreateMutex();
+    ESP_RETURN_ON_FALSE(s_station_events != NULL && s_station_mutex != NULL, ESP_ERR_NO_MEM, TAG, "station setup failed");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL), TAG, "wifi event register failed");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL), TAG, "ip event register failed");
 
-    wifi_config_t wifi_config = {0};
-    /* The driver's fields hold a full 32-byte SSID or 64-digit PSK without a
-     * terminating NUL; the structure is zeroed for shorter values. */
-    const size_t ssid_len = strnlen(config->wifi_ssid, sizeof(wifi_config.sta.ssid));
-    const size_t password_len = strnlen(config->wifi_password, sizeof(wifi_config.sta.password));
-    memcpy(wifi_config.sta.ssid, config->wifi_ssid, ssid_len);
-    memcpy(wifi_config.sta.password, config->wifi_password, password_len);
-    /* Match the authentication threshold to the provisioned network. Open
-     * networks are valid portal targets and must not be filtered out after a
-     * reboot simply because the default threshold is WPA2. */
-    wifi_config.sta.threshold.authmode = password_len == 0 ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
-    wifi_config.sta.pmf_cfg.capable = true;
-    wifi_config.sta.pmf_cfg.required = false;
-
-    ESP_LOGI(TAG, "%s", provisioning ? "Starting Wi-Fi provisioning AP" : "Starting Wi-Fi station");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(provisioning ? WIFI_MODE_APSTA : WIFI_MODE_STA), TAG, "set mode failed");
-    /* Always overwrite the driver's STA profile. Otherwise an erased or
-     * unconfigured application can reconnect using credentials left in the
-     * Wi-Fi driver's own NVS namespace while the setup AP is running. */
-    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wifi_config), TAG, "set config failed");
-
+    ESP_LOGI(TAG, "%s", s_provisioning_mode ? "Starting Wi-Fi provisioning AP" : "Starting Wi-Fi station");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(s_provisioning_mode ? WIFI_MODE_APSTA : WIFI_MODE_STA), TAG, "set mode failed");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "esp_wifi_start failed");
 
     const esp_err_t tx_power_err = esp_wifi_set_max_tx_power(WIFI_MAX_TX_POWER_QDBM);
@@ -206,67 +330,35 @@ esp_err_t wifi_manager_start(void) {
     }
 
     s_wifi_started = true;
-    if (provisioning) return wifi_manager_start_ap();
+    (void)setup_access_init(); /* Reports its own failure. */
+    if (s_provisioning_mode) return wifi_manager_start_ap();
+    ESP_RETURN_ON_FALSE(xTaskCreate(connect_task, "wd_wifi", 4096, NULL, 4, &s_connect_task) == pdPASS, ESP_ERR_NO_MEM,
+                        TAG, "Wi-Fi task failed");
     /* Do not let app_main race ahead and permanently skip MQTT startup while
      * the station is still associating. A bounded wait preserves boot
-     * recovery when the configured network is unavailable. */
-    if (s_station_events != NULL) {
-        (void)xEventGroupWaitBits(s_station_events, STA_READY_BITS,
-                                               pdFALSE, pdFALSE, pdMS_TO_TICKS(15000));
-    }
+     * recovery when no known network is available. */
+    (void)xEventGroupWaitBits(s_station_events, STA_READY_BITS, pdFALSE, pdFALSE, pdMS_TO_TICKS(15000));
     return ESP_OK;
 }
 
-/* Verify a candidate without touching NVS. The old driver configuration is
- * restored on failure, so a typo in the portal cannot strand the panel. */
 esp_err_t wifi_manager_test_station(const char *ssid, const char *password) {
-    if (!s_wifi_started || !ssid || !password || !s_station_events) return ESP_ERR_INVALID_STATE;
-    wifi_config_t previous = {0}, candidate = {0};
-    if (esp_wifi_get_config(WIFI_IF_STA, &previous) != ESP_OK) return ESP_FAIL;
-    s_saved_station_config = previous;
-    s_saved_station_config_valid = true;
-    size_t ssid_len = strnlen(ssid, sizeof(candidate.sta.ssid));
-    size_t pass_len = strnlen(password, sizeof(candidate.sta.password));
-    memcpy(candidate.sta.ssid, ssid, ssid_len);
-    memcpy(candidate.sta.password, password, pass_len);
-    /* Match the normal station setup.  Leaving this at OPEN makes the Wi-Fi
-     * driver rewrite it to WPA2 when the candidate password is long enough,
-     * which produces a misleading threshold warning and can reject the probe
-     * before association with some access points. */
-    candidate.sta.threshold.authmode = pass_len == 0 ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
-    candidate.sta.pmf_cfg.capable = true;
-    candidate.sta.pmf_cfg.required = false;
-    xEventGroupClearBits(s_station_events, STA_READY_BITS | STA_DISCONNECTED_BIT);
-    esp_wifi_disconnect();
-    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &candidate);
-    if (err == ESP_OK) err = esp_wifi_connect();
-    EventBits_t bits = 0;
-    if (err == ESP_OK) bits = xEventGroupWaitBits(s_station_events, STA_READY_BITS,
-                                                   pdTRUE, pdFALSE, pdMS_TO_TICKS(15000));
-    if (err != ESP_OK || !(bits & STA_READY_BITS) || !network_station_ready()) {
-        ESP_LOGW(TAG, "Candidate Wi-Fi connection failed; restoring previous network");
-        (void) esp_wifi_disconnect();
-        (void) esp_wifi_set_config(WIFI_IF_STA, &previous);
-        xEventGroupClearBits(s_station_events, STA_READY_BITS | STA_DISCONNECTED_BIT);
-        (void) esp_wifi_connect();
-        s_saved_station_config_valid = false;
-        return ESP_ERR_TIMEOUT;
+    if (!s_wifi_started || !ssid || !password) return ESP_ERR_INVALID_STATE;
+    if (!s_candidate_held && !station_claim(pdMS_TO_TICKS(5000))) return ESP_ERR_TIMEOUT;
+    s_candidate_held = true;
+    if (station_join(ssid, password, false)) {
+        ESP_LOGI(TAG, "Candidate Wi-Fi connection verified");
+        return ESP_OK;
     }
-    ESP_LOGI(TAG, "Candidate Wi-Fi connection verified");
-    return ESP_OK;
+    ESP_LOGW(TAG, "Candidate Wi-Fi connection failed");
+    wifi_manager_restore_station();
+    return ESP_ERR_TIMEOUT;
 }
 
 void wifi_manager_restore_station(void) {
-    if (!s_saved_station_config_valid) return;
-    (void) esp_wifi_disconnect();
-    (void) esp_wifi_set_config(WIFI_IF_STA, &s_saved_station_config);
-    xEventGroupClearBits(s_station_events, STA_READY_BITS | STA_DISCONNECTED_BIT);
-    if (s_saved_station_config.sta.ssid[0] != '\0' &&
-        strncmp((const char *)s_saved_station_config.sta.ssid, "YOUR_WIFI_SSID",
-                sizeof(s_saved_station_config.sta.ssid)) != 0) {
-        (void) esp_wifi_connect();
-    }
-    s_saved_station_config_valid = false;
+    if (!s_candidate_held) return;
+    station_leave();
+    s_candidate_held = false;
+    station_release();
 }
 
 typedef struct {
@@ -398,10 +490,15 @@ esp_err_t wifi_manager_start_ap(void) {
     if (err != ESP_OK) { xSemaphoreGive(s_ap_mutex); return err; }
     wifi_config_t config = {0};
     snprintf((char *) config.ap.ssid, sizeof(config.ap.ssid), "WallDisplay-%02X%02X", mac[4], mac[5]);
-    ap_password_generate();
+    if (s_ap_password[0] == '\0') setup_access_random_code(s_ap_password);
     strlcpy((char *) config.ap.password, s_ap_password, sizeof(config.ap.password));
     config.ap.ssid_len = strlen((char *) config.ap.ssid);
-    config.ap.channel = 1; config.ap.max_connection = 2; config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    config.ap.channel = 1; config.ap.max_connection = 2;
+    /* With WPA3, someone who reads the password on the display cannot decrypt
+     * what another phone sends. Older phones still connect with WPA2. */
+    config.ap.authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+    config.ap.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    config.ap.pmf_cfg.capable = true;
     err = esp_wifi_set_mode(WIFI_MODE_APSTA);
     if (err != ESP_OK) { xSemaphoreGive(s_ap_mutex); return err; }
     err = esp_wifi_set_config(WIFI_IF_AP, &config);
@@ -413,6 +510,7 @@ esp_err_t wifi_manager_start_ap(void) {
             ESP_LOGW(TAG, "Could not create setup AP timeout task");
         }
     }
+    atomic_store(&s_ap_page_used_us, 0);
     s_ap_active = true;
     s_ap_last_activity_us = esp_timer_get_time();
     ESP_LOGI(TAG, "Setup AP enabled (SSID %s, password %s)", config.ap.ssid, config.ap.password);
@@ -426,6 +524,7 @@ esp_err_t wifi_manager_stop_ap(void) {
         xTaskNotifyGive(s_ap_timeout_task);
     }
     setup_portal_stop();
+    setup_access_end_session();
     s_ap_active = false;
     esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (s_ap_mutex != NULL) xSemaphoreGive(s_ap_mutex);
@@ -437,7 +536,7 @@ bool wifi_manager_station_ready(void) { return network_station_ready(); }
 
 esp_err_t wifi_manager_get_ap_credentials(char *ssid, size_t ssid_size,
                                           char *password, size_t password_size) {
-    if (!ssid || !password || ssid_size < 14 || password_size <= AP_PASSWORD_LEN) return ESP_ERR_INVALID_ARG;
+    if (!ssid || !password || ssid_size < 14 || password_size <= SETUP_CODE_LEN) return ESP_ERR_INVALID_ARG;
     if (s_ap_password[0] == '\0') return ESP_ERR_INVALID_STATE;
     uint8_t mac[6] = {0};
     esp_err_t err = esp_read_mac(mac, ESP_MAC_WIFI_STA);

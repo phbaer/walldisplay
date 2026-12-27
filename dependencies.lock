@@ -1,4 +1,11 @@
 dependencies:
+  esphome/libsodium:
+    component_hash: 39bee6f58d2d7fb8f2d30e04133afe60d0b642792196d36cde3a6dd07738fb08
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.10021.12
   espressif/cjson:
     component_hash: e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469
     dependencies:
@@ -158,6 +165,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 9.6.1
+  wireguard:
+    component_hash: 8ccff07d477c8c7f04decf7a03c01dac7fe9f1becaa105f496bcb0c5bb8e5ddf
+    dependencies:
+    - name: esphome/libsodium
+      version: ^1.10021.1
+    source:
+      git: https://github.com/droscy/esp_wireguard.git
+      path: .
+      type: git
+    version: d28ada53064ef1dc5a28395be370eb01fc7b4a1b
 direct_dependencies:
 - espressif/cjson
 - espressif/esp_lcd_panel_io_additions
@@ -169,6 +186,7 @@ direct_dependencies:
 - idf
 - joltwallet/littlefs
 - lvgl/lvgl
-manifest_hash: a5cf5f54f5c8525c1fdcb09144489fc68b57421d38d88000448702e6e219e832
+- wireguard
+manifest_hash: 27cafa59651fc1aef01cbc5751204c84ff7acfecc53f250e9c3b2ed3af50f6d0
 target: esp32s3
 version: 3.0.0

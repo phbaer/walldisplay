@@ -1,0 +1,4 @@
+dependencies:
+  wireguard:
+    git: https://github.com/droscy/esp_wireguard.git
+    version: d28ada5

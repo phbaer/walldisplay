@@ -63,6 +63,7 @@ from .artwork import (
     async_unregister_cache,
     async_unregister_thumbnails,
 )
+from .setup_code import async_remove_setup_code, async_request_setup_code, async_subscribe_setup_code
 from .updates import FirmwareRelease, async_latest_release, is_newer
 
 _LOGGER = logging.getLogger(__name__)
@@ -851,6 +852,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def panel_status(message: mqtt.ReceiveMessage) -> None:
         if message.payload == "online":
             await publish_all()
+            await async_request_setup_code(hass, topic)
 
     async def panel_sync(_: mqtt.ReceiveMessage) -> None:
         await publish_all()
@@ -877,6 +879,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for slot in range(1, FOOTER_BUTTON_COUNT + 1):
         entry.async_on_unload(await mqtt.async_subscribe(hass, f"{topic}/cmd/button{slot}", handle_command, 1))
     entry.async_on_unload(await mqtt.async_subscribe(hass, f"{topic}/cmd/media/#", handle_command, 1))
+    await async_subscribe_setup_code(hass, entry, topic)
+    # The retained status arrives at once, so this also asks a panel that is already online.
     entry.async_on_unload(await mqtt.async_subscribe(hass, f"{topic}/status", panel_status, 1))
     entry.async_on_unload(await mqtt.async_subscribe(hass, f"{topic}/cmd/sync", panel_sync, 1))
     entry.async_on_unload(await mqtt.async_subscribe(hass, f"{topic}/state/device", panel_version, 1))
@@ -892,6 +896,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, entry.runtime_data.platforms)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await async_remove_setup_code(hass, entry.entry_id)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
