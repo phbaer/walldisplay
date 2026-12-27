@@ -54,9 +54,10 @@ Also expect the following:
 
 - After a crash the panel reports only the reason for the restart. It keeps no
   crash dump.
-- A firmware update through the tunnel, the recovery after a Wi-Fi loss with the
-  tunnel on, and the choice between two known networks in range have not been
-  tested on a panel.
+- A firmware update through the tunnel can take several minutes: 2.8 MB took about
+  five on a test panel. The panel is offline in Home Assistant until it is done.
+- The recovery after a Wi-Fi loss with the tunnel on, and the choice between two
+  known networks in range, have not been tested on a panel.
 
 ## Maintenance
 

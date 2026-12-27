@@ -1,4 +1,5 @@
 #include "walldisplay/network_client.h"
+#include "walldisplay/network_time.h"
 #include "walldisplay/tunnel.h"
 #include "walldisplay/ui.h"
 #include "walldisplay/mqtt_app.h"
@@ -31,6 +32,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #define UI_MAX_DYNAMIC_BUTTONS 5
 #define UI_MAX_MEASUREMENT_CHIPS 4
@@ -58,7 +60,7 @@ enum { UI_LINK_WIFI, UI_LINK_MQTT, UI_LINK_HA, UI_LINK_COUNT };
 typedef enum {
     ABOUT_NAME, ABOUT_FIRMWARE, ABOUT_BUILD, ABOUT_CONTRACT, ABOUT_MODEL, ABOUT_UPTIME, ABOUT_RESET,
     ABOUT_HOSTNAME, ABOUT_IPV4, ABOUT_IPV6, ABOUT_IPV6_LL, ABOUT_MAC, ABOUT_WIFI, ABOUT_WIFI_CREDENTIALS,
-    ABOUT_MQTT, ABOUT_AP_SSID, ABOUT_AP_PASSWORD, ABOUT_AP_PORTAL,
+    ABOUT_MQTT, ABOUT_TIME, ABOUT_TIME_SERVER, ABOUT_TIME_SYNC, ABOUT_AP_SSID, ABOUT_AP_PASSWORD, ABOUT_AP_PORTAL,
     ABOUT_TUNNEL, ABOUT_TUNNEL_ADDRESS, ABOUT_TUNNEL_SERVER, ABOUT_TUNNEL_HANDSHAKE, ABOUT_ROW_COUNT,
 } about_row_t;
 
@@ -736,6 +738,10 @@ static void create_about_page(void) {
     create_about_section(s_about_page, "Network");
     for (size_t i = 0; i < sizeof(network_rows) / sizeof(network_rows[0]); ++i)
         s_about_values[network_rows[i].row] = create_about_row(s_about_page, network_rows[i].key);
+    create_about_section(s_about_page, "Network time");
+    s_about_values[ABOUT_TIME] = create_about_row(s_about_page, "Time (UTC)");
+    s_about_values[ABOUT_TIME_SERVER] = create_about_row(s_about_page, "Server");
+    s_about_values[ABOUT_TIME_SYNC] = create_about_row(s_about_page, "Last update");
     s_about_tunnel_section = create_about_group(s_about_page, "WireGuard");
     s_about_values[ABOUT_TUNNEL] = create_about_row(s_about_tunnel_section, "Tunnel");
     s_about_values[ABOUT_TUNNEL_ADDRESS] = create_about_row(s_about_tunnel_section, "Address");
@@ -749,15 +755,36 @@ static void set_about_value(about_row_t row, const char *text) {
         lv_label_set_text(s_about_values[row], text);
 }
 
+static void format_age(int age_s, char *text, size_t size) {
+    if (age_s < 0) snprintf(text, size, "none yet");
+    else if (age_s < 60) snprintf(text, size, "%d s ago", age_s);
+    else snprintf(text, size, "%d min ago", age_s / 60);
+}
+
+static void refresh_about_time(void) {
+    network_time_status_t status;
+    network_time_get_status(&status);
+    char now_text[24] = "not set", age[32];
+    if (status.valid) {
+        const time_t now = time(NULL);
+        struct tm utc;
+        gmtime_r(&now, &utc);
+        strftime(now_text, sizeof(now_text), "%Y-%m-%d %H:%M", &utc);
+    }
+    format_age(status.sync_age_s, age, sizeof(age));
+    set_about_value(ABOUT_TIME, now_text);
+    set_about_value(ABOUT_TIME_SERVER, status.server[0] ? status.server : "none yet");
+    set_about_value(ABOUT_TIME_SYNC, age);
+}
+
 static void refresh_about_tunnel(void) {
     static const char *const states[] = {"off", "not used on this network", "waiting for the time", "connecting", "connected", "failed"};
     tunnel_status_t tunnel;
     tunnel_get_status(&tunnel);
     lv_obj_set_hidden(s_about_tunnel_section, tunnel.state == TUNNEL_OFF);
     if (tunnel.state == TUNNEL_OFF) return;
-    char handshake[32] = "none yet";
-    if (tunnel.handshake_age_s >= 60) snprintf(handshake, sizeof(handshake), "%d min ago", tunnel.handshake_age_s / 60);
-    else if (tunnel.handshake_age_s >= 0) snprintf(handshake, sizeof(handshake), "%d s ago", tunnel.handshake_age_s);
+    char handshake[32];
+    format_age(tunnel.handshake_age_s, handshake, sizeof(handshake));
     set_about_value(ABOUT_TUNNEL, states[tunnel.state]);
     set_about_value(ABOUT_TUNNEL_ADDRESS, tunnel.address);
     set_about_value(ABOUT_TUNNEL_SERVER, tunnel.server);
@@ -766,6 +793,7 @@ static void refresh_about_tunnel(void) {
 
 static void refresh_about_page(void) {
     if (s_about_page == NULL) return;
+    refresh_about_time();
     refresh_about_tunnel();
 
     char mac_text[18] = "unknown";

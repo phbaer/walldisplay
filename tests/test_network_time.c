@@ -12,6 +12,8 @@ static void (*tick)(void *arg);
 static uint64_t interval;
 static bool started;
 static const char *slots[2];
+static uint8_t reachability[2];
+static int64_t now_us;
 
 esp_err_t esp_netif_sntp_init(const esp_sntp_config_t *config) { sntp = *config; return ESP_OK; }
 esp_err_t esp_netif_sntp_start(void) { started = true; return ESP_OK; }
@@ -20,6 +22,11 @@ void esp_sntp_setservername(unsigned char slot, const char *server) {
     assert(slot < 2);
     slots[slot] = server;
 }
+const char *esp_sntp_getservername(unsigned char slot) { return slots[slot]; }
+const ip_addr_t *esp_sntp_getserver(unsigned char slot) { static ip_addr_t address[2]; return &address[slot]; }
+uint8_t esp_sntp_getreachability(uint8_t slot) { return reachability[slot]; }
+char *ipaddr_ntoa(const ip_addr_t *address) { (void)address; return "192.0.2.1"; }
+int64_t esp_timer_get_time(void) { return now_us; }
 esp_err_t esp_timer_create(const esp_timer_create_args_t *args, esp_timer_handle_t *handle) {
     tick = args->callback;
     *handle = (esp_timer_handle_t)1;
@@ -47,6 +54,9 @@ int main(void) {
     tick(NULL);
     assert(strcmp(slots[0], "dhcp") == 0 && strcmp(slots[1], sntp.servers[0]) == 0);
 
+    network_time_status_t before;
+    network_time_get_status(&before);
+    assert(!before.valid && before.sync_age_s == -1 && before.server[0] == 0);
     assert(!network_time_valid());
     sync(0); assert(!network_time_valid());
     sync(1767225599); assert(!network_time_valid());
@@ -54,6 +64,26 @@ int main(void) {
     sync(1900000000); assert(network_time_valid());
     sync(1000); assert(!network_time_valid());
     sntp.sync_cb(NULL); assert(!network_time_valid());
+
+    /* What the About page shows. */
+    network_time_status_t status;
+    now_us = 100 * 1000000LL;
+    sync(1900000000);
+    now_us += 75 * 1000000LL;
+    slots[0] = NULL; reachability[0] = 1;
+    network_time_get_status(&status);
+    assert(status.valid && status.sync_age_s == 75 && strcmp(status.server, "192.0.2.1") == 0);
+    /* The last server stays while a request is open, until another one answers. */
+    reachability[0] = 2;
+    network_time_get_status(&status);
+    assert(strcmp(status.server, "192.0.2.1") == 0);
+    reachability[1] = 1;
+    network_time_get_status(&status);
+    assert(strcmp(status.server, sntp.servers[0]) == 0);
+    /* A bad answer does not count as an update. */
+    sync(1000);
+    network_time_get_status(&status);
+    assert(!status.valid && status.sync_age_s == 75);
     puts("Network time tests passed");
     return 0;
 }

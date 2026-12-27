@@ -76,10 +76,11 @@ server and `AllowedIPs = 0.0.0.0/0`, with settings read from the panel's storage
 | MQTT over TLS, artwork, screenshots | Work through the tunnel |
 | About page | Shows state, address, server, and last handshake |
 | Client file pasted on the setup page (2026-12-27) | Accepted; tunnel and MQTT up 18 s after the restart |
+| Signed update started over MQTT (2026-12-27) | Installed and restarted in 5.5 minutes, at about 9 KB/s |
 | Internal RAM | Lowest about 40 KB free, largest free block 31 KB |
 
 ## Not tested yet
 
-- Loss of Wi-Fi while the tunnel is up, and a firmware update through the tunnel.
+- Loss of Wi-Fi while the tunnel is up.
 - A server whose address changes. The panel looks its name up at every rebuild.
 - A panel inside the home network with the tunnel switched on.

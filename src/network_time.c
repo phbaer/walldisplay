@@ -9,8 +9,11 @@
 #include "esp_netif_sntp.h"
 #include "esp_sntp.h"
 #include "esp_timer.h"
+#include "lwip/ip_addr.h"
 
 #include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
 #include <sys/time.h>
 
 /* The numbered "2" pool also has IPv6 addresses, for IPv6-only networks. */
@@ -22,10 +25,14 @@
 
 static const char *TAG = "network_time";
 static atomic_bool s_valid;
+static atomic_int s_synced_at_s = -1; /* Uptime in seconds. */
+/* Used in lwIP's thread only. */
+static char s_server[sizeof(((network_time_status_t *)0)->server)];
 static esp_timer_handle_t s_restore_timer;
 
 static void on_time_sync(struct timeval *now) {
     const bool valid = now != NULL && now->tv_sec >= EARLIEST_PLAUSIBLE_TIME;
+    if (valid) atomic_store(&s_synced_at_s, (int)(esp_timer_get_time() / 1000000));
     const bool was_valid = atomic_exchange(&s_valid, valid);
     if (!valid) ESP_LOGW(TAG, "The network supplied an implausible time");
     else if (!was_valid) ESP_LOGI(TAG, "Clock set from the network");
@@ -65,4 +72,26 @@ esp_err_t network_time_start(void) {
 
 bool network_time_valid(void) {
     return atomic_load(&s_valid);
+}
+
+/* lwIP moves to the other server only after a request without an answer, and that
+ * clears the lowest bit of the old one. So at most one server has it set: the one
+ * that answered last. While a request is open none has it, and the last name stays. */
+static esp_err_t read_server(void *ctx) {
+    network_time_status_t *status = ctx;
+    for (unsigned char slot = 0; slot <= FALLBACK_SLOT; ++slot) {
+        if ((esp_sntp_getreachability(slot) & 1) == 0) continue;
+        const char *name = esp_sntp_getservername(slot);
+        if (name == NULL) name = ipaddr_ntoa(esp_sntp_getserver(slot));
+        snprintf(s_server, sizeof(s_server), "%s", name);
+    }
+    memcpy(status->server, s_server, sizeof(s_server));
+    return ESP_OK;
+}
+
+void network_time_get_status(network_time_status_t *status) {
+    *status = (network_time_status_t){.valid = network_time_valid(), .sync_age_s = -1};
+    const int synced_at_s = atomic_load(&s_synced_at_s);
+    if (synced_at_s >= 0) status->sync_age_s = (int)(esp_timer_get_time() / 1000000) - synced_at_s;
+    (void)esp_netif_tcpip_exec(read_server, status);
 }
