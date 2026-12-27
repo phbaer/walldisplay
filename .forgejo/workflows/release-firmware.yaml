@@ -326,12 +326,12 @@ jobs:
           SERVER: ${{ env.PUBLIC_URL }}
         run: test -n "$SERVER" || { echo 'PUBLIC_URL is missing from the workflow' >&2; exit 1; }
       - name: Download unsigned release files
-        uses: https://data.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a # v3
+        uses: https://data.forgejo.org/actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ${{ needs.release-build.outputs.input }}
           path: release-input
       - name: Download release notes
-        uses: https://data.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a # v3
+        uses: https://data.forgejo.org/actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ${{ needs.release-build.outputs.notes }}
           path: release-notes
