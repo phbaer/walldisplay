@@ -39,16 +39,13 @@ static void on_time_sync(struct timeval *now) {
 }
 
 /* Every DHCP answer that names a server, lease renewals included, clears the
- * other slots. ESP-IDF restores them only when the address changes. */
-static esp_err_t set_fallback(void *ctx) {
-    (void)ctx;
-    esp_sntp_setservername(FALLBACK_SLOT, FALLBACK_SERVER);
-    return ESP_OK;
-}
-
+ * other slots. ESP-IDF restores them only when the address changes.
+ *
+ * esp_sntp_setservername() itself hands the work to lwIP's thread and waits for
+ * it. Never call it in that thread: it would wait for itself and stop the network. */
 static void restore_fallback(void *arg) {
     (void)arg;
-    (void)esp_netif_tcpip_exec(set_fallback, NULL);
+    esp_sntp_setservername(FALLBACK_SLOT, FALLBACK_SERVER);
 }
 
 esp_err_t network_time_init(void) {

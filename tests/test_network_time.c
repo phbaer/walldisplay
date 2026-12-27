@@ -17,9 +17,17 @@ static int64_t now_us;
 
 esp_err_t esp_netif_sntp_init(const esp_sntp_config_t *config) { sntp = *config; return ESP_OK; }
 esp_err_t esp_netif_sntp_start(void) { started = true; return ESP_OK; }
-esp_err_t esp_netif_tcpip_exec(esp_netif_callback_fn fn, void *ctx) { return fn(ctx); }
+static bool in_lwip_thread;
+esp_err_t esp_netif_tcpip_exec(esp_netif_callback_fn fn, void *ctx) {
+    assert(!in_lwip_thread);
+    in_lwip_thread = true;
+    const esp_err_t result = fn(ctx);
+    in_lwip_thread = false;
+    return result;
+}
 void esp_sntp_setservername(unsigned char slot, const char *server) {
-    assert(slot < 2);
+    /* The real one hands the work to lwIP's thread and waits, so there it waits forever. */
+    assert(!in_lwip_thread && slot < 2);
     slots[slot] = server;
 }
 const char *esp_sntp_getservername(unsigned char slot) { return slots[slot]; }
