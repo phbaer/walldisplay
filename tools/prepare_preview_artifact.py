@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+from http.client import HTTPException
 import io
 import json
 import os
 from pathlib import Path, PurePosixPath
+import sys
 import time
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 import zipfile
@@ -131,6 +133,11 @@ def unpack_artifact(archive_bytes: bytes, output: Path, expected_sha: str,
         raise RuntimeError("Preview artifact does not match the labeled PR head SHA")
 
 
+def log(message: str) -> None:
+    """Report progress at once; a waiting job must show what it waits for."""
+    print(message, file=sys.stderr, flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", required=True)
@@ -148,9 +155,15 @@ def main() -> None:
         raise SystemExit("The PR number or source SHA is invalid")
 
     deadline = time.monotonic() + args.timeout_seconds
+    reported = ""
     while time.monotonic() < deadline:
         try:
             run = find_run(server, args.repo, token, args.pr_number, args.source_sha)
+            progress = ("Waiting for the labeled PR build to appear" if run is None else
+                        f"PR build run {run.get('id')} has status {run.get('status')}")
+            if progress != reported:
+                log(progress)
+                reported = progress
             if run is not None:
                 status = run.get("status")
                 if status in {"failure", "cancelled", "skipped"}:
@@ -167,8 +180,10 @@ def main() -> None:
         except HTTPError as error:
             if error.code in {401, 403, 404}:
                 raise SystemExit(f"Forgejo Actions API returned HTTP {error.code}") from error
-        except (URLError, TimeoutError, json.JSONDecodeError):
-            pass
+            log(f"Forgejo returned HTTP {error.code}; trying again")
+        except (OSError, HTTPException, json.JSONDecodeError) as error:
+            # URLError and timeouts are OSErrors.
+            log(f"Forgejo request failed: {type(error).__name__}: {error}; trying again")
         time.sleep(15)
     raise SystemExit("Timed out waiting for the matching labeled PR build artifact")
 

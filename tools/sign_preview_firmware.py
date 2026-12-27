@@ -8,13 +8,10 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from urllib.request import Request, urlopen
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
-
 from firmware_release import package, validate_tag
+from ota_signing import check_input, sign_build, take_signing_key
 
 
 def main() -> None:
@@ -35,18 +32,9 @@ def main() -> None:
     if args.pr_number <= 0:
         raise SystemExit("PR number must be positive")
 
-    key_value = os.environ.pop("OTA_SIGNING_KEY_PEM", "")
-    if not key_value:
-        raise SystemExit("OTA_SIGNING_KEY_PEM is required to sign the preview")
+    key_bytes = take_signing_key()
     input_dir = args.input_dir.resolve(strict=True)
-    expected_files = {
-        "walldisplay-unsigned.bin", "bootloader.bin", "partition-table.bin",
-        "ota_data_initial.bin", "partitions.csv", "source-sha.txt", "preview.json",
-    }
-    if {path.name for path in input_dir.iterdir()} != expected_files:
-        raise SystemExit("Preview input artifact has an unexpected file set")
-    if (input_dir / "source-sha.txt").read_text().strip() != args.source_sha:
-        raise SystemExit("Preview input artifact does not match the selected PR commit")
+    check_input(input_dir, args.source_sha, frozenset({"preview.json"}))
     try:
         metadata = json.loads((input_dir / "preview.json").read_text())
         tag = metadata["tag"]
@@ -71,40 +59,11 @@ def main() -> None:
             or tag != f"v{base}-pr.{args.pr_number}.{run_id}.{run_attempt}"):
         raise SystemExit("Preview tag does not match the PR and build run")
 
-    key_bytes = key_value.encode()
-    try:
-        key = serialization.load_pem_private_key(key_bytes, password=None)
-    except (ValueError, TypeError) as error:
-        raise SystemExit("OTA_SIGNING_KEY_PEM is not a valid unencrypted private PEM") from error
-    if not isinstance(key, rsa.RSAPrivateKey) or key.key_size != 3072:
-        raise SystemExit("OTA_SIGNING_KEY_PEM must be an RSA-3072 private key")
-
-    with tempfile.TemporaryDirectory(prefix="walldisplay-preview-sign-") as temporary:
-        temporary_dir = Path(temporary)
-        key_file = temporary_dir / "ota-signing-key.pem"
-        key_file.write_bytes(key_bytes)
-        key_file.chmod(0o600)
-        signed = temporary_dir / "walldisplay-signed.bin"
-        subprocess.run([
-            sys.executable, "-m", "espsecure", "sign_data", "--version", "2",
-            "--keyfile", str(key_file), "--output", str(signed),
-            str(input_dir / "walldisplay-unsigned.bin"),
-        ], check=True)
-        subprocess.run([
-            sys.executable, "tools/check_signed_firmware.py",
-            "--image", str(signed), "--key", str(key_file),
-        ], check=True)
-
-        build = Path("build-preview-input")
-        build.mkdir(exist_ok=False)
-        (build / "bootloader").mkdir()
-        (build / "partition_table").mkdir()
-        shutil.copyfile(signed, build / "walldisplay.bin")
-        shutil.copyfile(input_dir / "bootloader.bin", build / "bootloader/bootloader.bin")
-        shutil.copyfile(input_dir / "partition-table.bin", build / "partition_table/partition-table.bin")
-        shutil.copyfile(input_dir / "ota_data_initial.bin", build / "ota_data_initial.bin")
-        shutil.copyfile(input_dir / "partitions.csv", Path("partitions.csv"))
-        package(tag, args.server, args.repo, build=build, source_sha=args.source_sha)
+    build = Path("build-preview-input")
+    sign_build(input_dir, key_bytes, build)
+    # The signer checks out the PR's base commit; package the reviewed table.
+    shutil.copyfile(input_dir / "partitions.csv", Path("partitions.csv"))
+    package(tag, args.server, args.repo, build=build, source_sha=args.source_sha)
 
     request = Request(
         f"{args.server.rstrip('/')}/api/v1/repos/{args.repo}/pulls/{args.pr_number}",

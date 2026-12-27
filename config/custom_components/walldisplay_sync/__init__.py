@@ -6,6 +6,7 @@ import logging
 import math
 import time
 import asyncio
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -25,7 +26,6 @@ from .const import (
     CONF_MEDIA_ENTITY,
     CONF_MEDIA_POWER_SWITCH,
     CONF_PANEL_NAME,
-    CONF_PANEL_HOSTNAME,
     CONF_PANEL_TOPIC,
     CONF_WEATHER_ENTITY,
     CONF_TEMPERATURE_ENTITY,
@@ -129,7 +129,20 @@ def _truncate_utf8(value: str, limit: int) -> str:
     return value.encode("utf-8")[:limit].decode("utf-8", errors="ignore")
 
 
-def _rounded(values: list[float | None]) -> list[float | None]:
+def _number(value: Any) -> float | None:
+    """Return a reading as a number, or None for text such as "unavailable"."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _response_items(response: Any, group: str, key: str) -> list[Any]:
+    """Return one list of a service response; raises where the service answered otherwise."""
+    return response.get(group, {}).get(key, [])
+
+
+def _rounded(values: Sequence[float | None]) -> list[float | None]:
     """Drop digits the graph cannot show.
 
     Recorder means carry about 15 digits, and three such series exceed the
@@ -166,18 +179,11 @@ def _trend_forecast(
         when = dt_util.parse_datetime(when) if isinstance(when, str) else when
         if not isinstance(when, datetime) or when <= now:
             continue
-        try:
-            values.append(float(item.get("temperature")))
-        except (TypeError, ValueError):
+        if (temperature := _number(item.get("temperature"))) is None:
             continue
-        try:
-            rain.append(max(0.0, float(item.get("precipitation"))))
-        except (TypeError, ValueError):
-            rain.append(0.0)
-        try:
-            pressure.append(float(item.get("pressure")))
-        except (TypeError, ValueError):
-            pressure.append(None)
+        values.append(temperature)
+        rain.append(max(0.0, _number(item.get("precipitation")) or 0.0))
+        pressure.append(_number(item.get("pressure")))
         if len(values) == hours:
             break
     return values, rain, pressure
@@ -203,11 +209,9 @@ def _rain_history(statistics: list[Any], starts: list[Any]) -> list[float]:
     for item in statistics:
         if not isinstance(item, dict) or (when := _statistic_time(item.get("start"))) is None:
             continue
-        value = item.get("change") if item.get("change") is not None else item.get("mean")
-        try:
-            rain[when] = max(0.0, float(value))
-        except (TypeError, ValueError):
-            continue
+        value = _number(item.get("change") if item.get("change") is not None else item.get("mean"))
+        if value is not None:
+            rain[when] = max(0.0, value)
     if not rain:
         return []
     return [rain.get(when, 0.0) if (when := _statistic_time(start)) is not None else 0.0 for start in starts]
@@ -232,10 +236,8 @@ def _hourly_means(statistics: list[Any], starts: list[Any]) -> list[float | None
     for item in statistics:
         if not isinstance(item, dict) or (when := _statistic_time(item.get("start"))) is None:
             continue
-        try:
-            means[when] = float(item.get("mean"))
-        except (TypeError, ValueError):
-            continue
+        if (mean := _number(item.get("mean"))) is not None:
+            means[when] = mean
     return [means.get(when) if (when := _statistic_time(start)) is not None else None for start in starts]
 
 
@@ -266,7 +268,8 @@ def _browse_items(tree: dict[str, Any], offset: int) -> tuple[dict[str, Any], li
         content_type = item.get("media_content_type")
         content_id = item.get("media_content_id")
         title = item.get("title")
-        if not all(isinstance(value, str) and value for value in (content_type, content_id, title)):
+        if not (isinstance(content_type, str) and content_type and isinstance(content_id, str) and content_id
+                and isinstance(title, str) and title):
             continue
         # Firmware stores these strings in bounded UTF-8 buffers. Truncate on
         # code-point boundaries and omit IDs that cannot be represented safely.
@@ -313,7 +316,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     config = migrate_configuration({**entry.data, **entry.options})
     topic = config[CONF_PANEL_TOPIC].rstrip("/")
     panel_name = config.get(CONF_PANEL_NAME, "") or entry.title
-    panel_hostname = config.get(CONF_PANEL_HOSTNAME, "")
     entity_id = config.get(CONF_MEDIA_ENTITY, "")
     power_switch = config.get(CONF_MEDIA_POWER_SWITCH, "")
     weather_entity = config.get(CONF_WEATHER_ENTITY, "")
@@ -462,7 +464,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             raise
 
     media_generation = 0
-    async def publish_media(_: Event | None = None) -> None:
+    async def publish_media(_: Event[Any] | None = None) -> None:
         nonlocal media_generation
         media_generation += 1
         generation = media_generation
@@ -486,7 +488,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if generation == media_generation:
             await publish_state("set/media", json.dumps(payload, ensure_ascii=False))
 
-    async def publish_media_power(_: Event | None = None) -> None:
+    async def publish_media_power(_: Event[Any] | None = None) -> None:
         state = hass.states.get(power_switch) if power_switch else None
         payload = {"configured": bool(power_switch), "state": state.state if state else "off"}
         await publish_state("set/media/power", json.dumps(payload))
@@ -521,14 +523,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await mqtt.async_publish(hass, f"{topic}/set/clock", now.strftime(time_format), 1, True)
         await mqtt.async_publish(hass, f"{topic}/set/date", now.strftime("%a, %d %b"), 1, True)
 
-    async def publish_weather(_: Event | None = None) -> None:
+    async def publish_weather(_: Event[Any] | None = None) -> None:
         if not weather_entity or (state := hass.states.get(weather_entity)) is None:
             return
         attrs = state.attributes
-        forecast = []
+        forecast: list[Any] = []
         try:
             response = await hass.services.async_call("weather", "get_forecasts", {"type": "daily"}, target={"entity_id": weather_entity}, blocking=True, return_response=True)
-            forecast = response.get(weather_entity, {}).get("forecast", [])[1:4]
+            forecast = _response_items(response, weather_entity, "forecast")[1:4]
         except Exception:  # Weather providers may not support forecasts.
             _LOGGER.debug("Unable to retrieve daily weather forecast", exc_info=True)
         trend_forecast: list[float] = []
@@ -536,22 +538,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         pressure_forecast: list[float | None] = []
         try:
             response = await hass.services.async_call("weather", "get_forecasts", {"type": "hourly"}, target={"entity_id": weather_entity}, blocking=True, return_response=True)
-            trend_forecast, rain_forecast, pressure_forecast = _trend_forecast(response.get(weather_entity, {}).get("forecast", []), dt_util.now())
+            trend_forecast, rain_forecast, pressure_forecast = _trend_forecast(_response_items(response, weather_entity, "forecast"), dt_util.now())
         except Exception:  # Many providers have no hourly forecast.
             _LOGGER.debug("Unable to retrieve hourly weather forecast", exc_info=True)
         def metric(entity: str, attribute: str) -> Any:
-            value = hass.states.get(entity).state if entity and hass.states.get(entity) else attrs.get(attribute)
-            try: return float(value)
-            except (TypeError, ValueError): return None
+            source = hass.states.get(entity) if entity else None
+            return _number(source.state if source else attrs.get(attribute))
         def metric_with_unit(entity: str, attribute: str, unit_attribute: str) -> tuple[float | None, str]:
             source = hass.states.get(entity) if entity else None
             value = source.state if source else attrs.get(attribute)
             unit = source.attributes.get("unit_of_measurement") if source else attrs.get(unit_attribute, "")
-            try: return float(value), str(unit or "")
-            except (TypeError, ValueError): return None, ""
+            number = _number(value)
+            return (number, str(unit or "")) if number is not None else (None, "")
         temperature = metric(temperature_entity, "temperature")
         trend_entity = temperature_entity or weather_entity
-        history = []
+        history: list[Any] = []
         try:
             response = await hass.services.async_call("recorder", "get_statistics", {
                 "statistic_ids": [trend_entity],
@@ -560,13 +561,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "period": "hour",
                 "types": ["mean"],
             }, blocking=True, return_response=True)
-            history = response.get("statistics", {}).get(trend_entity, [])
+            history = _response_items(response, "statistics", trend_entity)
         except Exception:  # Recorder statistics may be unavailable for the source entity.
             _LOGGER.debug("Unable to retrieve temperature history", exc_info=True)
-        def number(value: Any) -> float | None:
-            try: return float(value)
-            except (TypeError, ValueError): return None
-        samples = [(value, item.get("start")) for item in history if (value := number(item.get("mean"))) is not None]
+        samples = [(value, item.get("start")) for item in history if (value := _number(item.get("mean"))) is not None]
         if temperature is not None and (not samples or samples[-1][0] != temperature): samples.append((temperature, dt_util.now().isoformat()))
         samples = samples[-25:]
         trend = [value for value, _ in samples]
@@ -583,7 +581,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "period": "hour",
                     "types": ["mean"],
                 }, blocking=True, return_response=True)
-                pressure_trend = _hourly_means(response.get("statistics", {}).get(pressure_entity, []), [start for _, start in samples])
+                pressure_trend = _hourly_means(_response_items(response, "statistics", pressure_entity), [start for _, start in samples])
             except Exception:  # Recorder statistics may be unavailable for the pressure sensor.
                 _LOGGER.debug("Unable to retrieve pressure history", exc_info=True)
             if any(value is not None for value in pressure_trend):
@@ -603,7 +601,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "period": "hour",
                     "types": ["change", "mean"],
                 }, blocking=True, return_response=True)
-                rain_history = _rain_history(response.get("statistics", {}).get(rainfall_entity, []), [start for _, start in samples])
+                rain_history = _rain_history(_response_items(response, "statistics", rainfall_entity), [start for _, start in samples])
             except Exception:  # Recorder statistics may be unavailable for the rain sensor.
                 _LOGGER.debug("Unable to retrieve rain history", exc_info=True)
         trend_day_start = _trend_day_start([start for _, start in samples], dt_util.start_of_local_day())
@@ -619,7 +617,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     weather_debouncer = Debouncer(hass, _LOGGER, cooldown=5, immediate=False, function=publish_weather)
     entry.async_on_unload(weather_debouncer.async_cancel)
 
-    async def schedule_weather(_: Event | None = None) -> None:
+    async def schedule_weather(_: Event[Any] | None = None) -> None:
         await weather_debouncer.async_call()
 
     async def publish_chip(slot: int) -> None:
@@ -638,10 +636,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             config.get(chip_icon_key(slot), AUTO_SYMBOL), state.attributes.get("device_class") if state else None)
             if sensor else "")
 
-    async def publish_chips(_: Event | None = None) -> None:
+    async def publish_chips(_: Event[Any] | None = None) -> None:
         for slot in range(1, CHIP_COUNT + 1): await publish_chip(slot)
 
-    async def publish_footers(_: Event | None = None) -> None:
+    async def publish_footers(_: Event[Any] | None = None) -> None:
         for slot in range(1, FOOTER_BUTTON_COUNT + 1):
             state_entity = config.get(footer_state_key(slot), "")
             state = hass.states.get(state_entity) if state_entity else None
@@ -649,7 +647,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await publish_state(f"set/button{slot}/icon", symbol_name(config.get(footer_icon_key(slot))))
             await publish_state(f"set/button{slot}/state", state.state if state else "stateless")
 
-    async def browse_media(payload_text: str) -> None:
+    async def browse_media(payload_text: str | bytes | bytearray) -> None:
         """Browse one page from the configured player and return compact MQTT data."""
         if not entity_id:
             await mqtt.async_publish(
@@ -732,7 +730,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             for item in response["items"]:
                 item.pop("thumbnail", None)
 
-    async def play_browse_item(payload_text: str) -> None:
+    async def play_browse_item(payload_text: str | bytes | bytearray) -> None:
         """Play a selected BrowseMedia item through Home Assistant."""
         if not entity_id:
             return
@@ -811,7 +809,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 else:
                     entry.runtime_data.fire_footer_button(slot)
 
-    async def publish_grid(_: Event | None = None) -> None:
+    async def publish_grid(_: Event[Any] | None = None) -> None:
         for slot in range(1, GRID_COUNT + 1):
             entity = config.get(f"grid{slot}_state_entity", "")
             state = hass.states.get(entity) if entity else None

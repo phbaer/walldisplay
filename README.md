@@ -233,6 +233,7 @@ Run `sh tests/run_unit_tests.sh` before merging (power/layout, NVS recovery, MQT
 
 ```sh
 # With the project environment synchronized:
+uv run ruff check && uv run mypy          # defects and types; settings in pyproject.toml
 PYTHONPATH=. uv run pytest tests -q       # CI runs the same tests: tools/ci_python_tests.sh
 PYTHONPATH=. uv run python tools/acceptance_check.py --help
 python tools/sync_custom_component.py --check
