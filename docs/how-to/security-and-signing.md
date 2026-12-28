@@ -1,50 +1,100 @@
-# Security configuration and firmware signing
+# Security settings and firmware signing
 
-For what these settings protect against, and the accepted setup access point risks, see the [threat model](../explanation/threat-model.md).
+What to set up so that only you control your panels, and how to sign your own firmware.
+The [threat model](../explanation/threat-model.md) explains the reasons, and the
+[known limitations](../explanation/known-limitations.md) what remains unprotected.
 
-How to secure MQTT, the setup AP and portal, commands, screenshots, and OTA, and how to create and use the firmware signing key. Moved unchanged from the README section "Security and upgrading to 1.0.0"; the [README](../../README.md) remains the overview.
+## Checklist
 
-This release changes operational defaults. Upgrade the firmware and the chosen synchronization path together; do not run both paths for a panel.
+1. Use `mqtts://` for the broker.
+2. Give each panel its own MQTT user with [rights only for its topics](#broker-rights).
+3. Keep the [setup code](../../README.md#setup-code) private.
+4. Leave screenshots off unless you need them.
+5. For a panel at a remote location, also follow the
+   [list for remote panels](../explanation/known-limitations.md#a-panel-at-a-remote-location).
 
-- **MQTT:** the firmware requires `mqtts://` by default, using the public CA bundle or `mqtt.ca_certificate_file` (a PEM filename placed in `config/`). Configure the broker hostname to match its certificate. The setup portal also accepts an optional PEM CA certificate (up to 3072 bytes), stores it in runtime NVS, and uses it when testing and connecting to an MQTTS broker; clearing the field restores the built-in CA bundle. Protect flash with the device's deployment security configuration when storing secrets. Existing installations on an isolated LAN can explicitly set `mqtt.require_tls: false` to retain `mqtt://`; that mode sends credentials and messages without TLS. Build-time security policy still applies to an MQTT URI supplied through the provisioned NVS partition. A retained Last Will publishes `offline` after an unexpected disconnect; reconnection republishes `online` and canonical state. If portal validation fails, the serial log reports the received broker URI and whether the broker rejected the connection, TLS verification failed, the socket could not be opened, or the connection test timed out; the URI itself is not logged because it may embed credentials. The portal also rejects an `mqtt://` URI while TLS is selected and reports the URI/security mismatch in the firmware log.
-- **Setup access point:** the README says [when it opens and what the setup code is for](../../README.md#initial-setup).
-  - Its SSID is `WallDisplay-<MAC suffix>`. Its password is random for each boot, is not derived from anything the panel broadcasts, and is shown only on the About page and the serial console. Phones that support WPA3 use it; others use WPA2.
-  - The page answers only clients of the setup AP at `http://192.168.4.1/`; requests through the station network receive `403`. A configured panel answers `401` until the setup code was entered, and the page keeps that session in a cookie until the AP stops. Five wrong codes within a minute block further attempts for the rest of it.
-  - Saving, testing, unlocking, and erasing are refused when a browser reports that another website sent the request. A DNS catch-all, reachable only from the AP, leads captive checks to the page.
-  - The saved MQTT password is reused only while the broker URI, username, and CA are unchanged and TLS is not switched off. A blank Wi-Fi password keeps the saved one of a known network. To change a known network from a password to an open one, remove it, save, and add it again.
-  - **Erase and start over** needs no code. It erases both settings partitions completely, so no password stays readable in flash. Credentials that you built into your own firmware return after erasing; published firmware has none.
-  - `<base>/cmd/config/ap` accepts `ON` and `OFF`; the retained state is `<base>/state/config/ap`. Wi-Fi disconnect logs include the driver's reason code.
-- **Setup code over MQTT:** the panel sends its code, not retained, when it receives a message on `<base>/cmd/config/setup_code`. Whoever may publish there and read `<base>/state/config/setup_code` can read it, so use `mqtts://` and broker ACLs. The integration stores it in a private file under Home Assistant's `.storage`, which backups include.
-- The discovered **Factory Reset and Reboot** button publishes a non-retained command that erases both settings partitions, then reboots into the setup AP. It removes the Wi-Fi networks, MQTT, tunnel, display, layout, and screenshot-token settings and the setup code; use it only when the panel should be provisioned again. **Reboot Panel** publishes `<base>/cmd/config/reboot` and restarts the firmware while preserving configuration; the legacy `<base>/cmd/reboot` topic is accepted too.
-- The portal is a responsive, phone-friendly page divided into Wi-Fi, display, and optional MQTT sections. It redirects common captive-check paths (`/generate_204`, `/hotspot-detect.html`, `/connecttest.txt`, and `/ncsi.txt`) to the setup page. With a session, `GET /api/status` returns the generated hostname and AP state with `Cache-Control: no-store`. Press **Scan again** to perform a manual scan; `GET /api/wifi/scan` returns nearby SSIDs, signal strength, and whether each network is open or secured. Scans are serialized and their result buffer is allocated off the HTTP task stack so repeated refreshes remain safe. The portal HTTP task has an 8 KiB stack to accommodate form parsing and optional PEM certificates. The MQTT topic is generated as `<topic prefix>/<hostname>` from the display name; the generated hostname and complete topic are shown live as the fields are edited. The topic prefix, broker URI, and username inputs disable browser capitalization and autocorrection. Selecting a result fills the SSID while leaving the password field unchanged. Passwords have local show/hide controls and are never returned by the status or scan APIs. The page shows a stored custom CA certificate so that saving the form keeps it; clear the field to return to the built-in CA bundle. The screenshot token field includes a browser-side random token generator. **Test connections** submits asynchronously and displays success or failure inline, preserving all entered values, and the panel returns to its known networks; **Save and restart** validates them again before committing. Candidate Wi-Fi validation uses the same open-network or WPA2 threshold as normal startup.
-- Portal saves require the standard `application/x-www-form-urlencoded` content type; percent encoded and `+` escaped field values are decoded before validation. Valid settings, including the optional screenshot token, are persisted with ESP-NVS-compatible keys. Requests are limited to five attempts per minute, and oversized requests are rejected before parsing. A value longer than its field limit is rejected with `400` after decoding instead of being replaced by the stored value, so a PEM certificate up to 3072 bytes is accepted regardless of its encoded size. The portal log records whether a broker URI was received, never its content.
-- **Commands:** firmware rejects retained deliveries under `<base>/cmd/`, while retained state/configuration under `set/` remains supported. MQTT text messages are limited to 2047 bytes, must arrive as contiguous fragments, and reject excessive JSON nesting (over 16 levels); OTA manifests use the same nesting bound. The integration also rejects retained media, footer, and grid action deliveries. Home Assistant blueprint MQTT triggers do not expose the retain flag, so the blueprint cannot apply that action-delivery check; publish all action commands non-retained, clear old retained command messages, and restrict broker publishers. Stock topic ACLs do not distinguish the retain flag. This intentional difference does not affect the firmware's protection of update, screenshot, page, and configuration commands.
-- **Screenshots:** configure a distinct 32–64-character ASCII alphanumeric token per panel through the device’s **Screenshot Token** entity, setup portal, or `security.screenshot_token` (for example, generate one locally with `python -c 'import secrets; print(secrets.token_hex(24))'`). Enable `screenshots_enabled` through the integration form/YAML or the equivalent blueprint input. Firmware consumes retained `set/screenshots_enabled` payloads `ON`/`OFF` and reports `state/screenshots_enabled`; enabling without a token fails closed. Disabling prevents new captures and downloads. Screenshots and tokens are not intended for exposure over untrusted HTTP networks.
-- **Memory errors:** the firmware is built with stack-overflow checks (`CONFIG_COMPILER_STACK_CHECK_MODE_NORM`), so an overflow of a stack buffer restarts the panel instead of continuing with corrupt data. An existing local `sdkconfig` keeps its old value; delete it to pick up the new default.
-- **OTA:** an ordinary unsigned build rejects update requests. To retain OTA, seed the panel with a signed build and use the same protected signing key for later releases. Migrating from earlier unsigned firmware requires installing that trusted baseline through your normal local flashing workflow. Signed-app verification here does not enable hardware Secure Boot or flash encryption, does not burn eFuses, and does not protect against physical flash modification or extraction. Images signed by the trusted key remain trusted, including older versions. The panel refuses an older image unless the update request [allows the downgrade](build-and-release.md#install-older-firmware); hardware anti-rollback is not enabled.
+## MQTT over TLS
 
-Start from [the broker TLS example](../../config/mosquitto.conf.example) and [per-panel ACL example](../../config/mosquitto-acl.example). Use unique panel credentials and a separate trusted Home Assistant account. The panel account can publish its own actions/state and exact discovery IDs, but cannot publish firmware-update commands or affect another panel. Restrict the Home Assistant account and deployment credentials to the panels they administer. Keep private signing keys, Wi-Fi/MQTT credentials, screenshot tokens, local configuration, and generated firmware outside public artifacts; generated firmware includes provisioned build defaults.
+The panel requires `mqtts://` unless you turn that off. The broker's name must match its
+certificate. For a private certificate authority, paste the CA certificate (PEM, up to
+3072 bytes) into the advanced settings of the setup page; an empty field returns to the
+built-in public authorities. The [broker example](../../config/mosquitto.conf.example)
+shows a Mosquitto configuration with TLS.
 
-Generate an unencrypted **RSA-3072** private PEM key once; EC keys generated with `openssl ecparam` are not supported by this signing configuration. After activating ESP-IDF, generate the key and build signed firmware:
+On an isolated network you can untick **Require an encrypted (TLS) connection** and use
+`mqtt://`. The password and all messages then travel unencrypted.
+
+If the connection test fails, the panel's serial log says whether the broker rejected
+the login, the certificate check failed, or the broker did not answer.
+
+## Broker rights
+
+Start from the [ACL example](../../config/mosquitto-acl.example):
+
+- **The panel's user** reads its `set/#`, `cmd/#`, and `state/#` topics and writes its
+  own state, button presses, and discovery entries. It cannot start an update or touch
+  another panel.
+- **Home Assistant's user** controls the panels. Give no one else write access to
+  `cmd/#`: whoever may write there can restart, reset, or update a panel and request its
+  setup code.
+
+The panel ignores retained commands, so an old message cannot trigger a reset again.
+The integration ignores retained button presses too. The blueprint cannot detect them;
+never publish button presses with the retain flag.
+
+## Setup page
+
+- The network's password is new after each start and appears only on the panel's About
+  page and serial console. Only devices in the panel's own network reach the page.
+- A configured panel answers nothing until the setup code is entered. After five wrong
+  codes within a minute it refuses further attempts for the rest of that minute.
+- The page never shows saved passwords. The saved MQTT password is used again only while
+  the broker, user name, and CA certificate stay the same.
+- **Erase and start over** needs no code and removes every setting and password from the
+  flash.
+- When Home Assistant asks for the setup code, it passes through the broker. The
+  integration stores it in a private file under `.storage`, which backups include.
+
+In Home Assistant, **Reboot Panel** keeps all settings. **Factory Reset and Reboot** erases
+them, including the setup code, and opens the setup network.
+
+## Firmware signatures
+
+A panel installs an update only when it is signed with the key its current firmware
+trusts. The published releases are signed with the project's key. Firmware that you build
+without a key [refuses all updates over Wi-Fi](build-and-release.md#build-your-own-firmware).
+
+The signature protects updates over the network. It does not stop someone with the panel
+and a USB cable, because Secure Boot and flash encryption are not used.
+
+### Create a signing key
+
+Only needed if you publish your own firmware. Activate ESP-IDF, then create an RSA-3072
+key once, outside the repository:
 
 ```sh
-# Create the production key once in protected storage outside this repository.
 umask 077
 python -m espsecure generate-signing-key --version 2 /secure/walldisplay-signing-key.pem
-python tools/build_signed_firmware.py --key /secure/walldisplay-signing-key.pem
-# Output: build-signed/walldisplay.bin (signed), and matching bootloader/partitions.
-python tools/check_signed_firmware.py --image build-signed/walldisplay.bin --key /secure/walldisplay-signing-key.pem
 ```
 
-Alternatively, generate the key with OpenSSL instead of `espsecure` (choose one method):
+Back up the key and never commit it. Your panels accept updates only from this key; to
+change it, you have to flash every panel over USB.
+
+### Build signed firmware
 
 ```sh
-umask 077
-openssl genrsa -out /secure/walldisplay-signing-key.pem 3072
+python tools/build_signed_firmware.py --key /secure/walldisplay-signing-key.pem
+python tools/check_signed_firmware.py --image build-signed/walldisplay.bin \
+  --key /secure/walldisplay-signing-key.pem
 ```
 
-Replace `/secure/` with an existing protected directory outside this repository. Preserve and securely back up the key, never commit it to Git, and reuse it for subsequent releases; replacing it is a separate trust migration.
+The signed image is `build-signed/walldisplay.bin`. Flash it once over USB; from then on
+the panel accepts updates signed with your key. Firmware contains the values from your
+`config/panel_config.yaml`, so do not publish an image built with real passwords.
 
-For signed releases on Forgejo, create a repository **Actions secret** named `OTA_SIGNING_KEY_PEM`. Paste the entire private PEM file contents, including the `BEGIN`/`END` lines and actual newlines, as its value—not a file path or text containing literal `\n` escapes. The release's signing job requires a valid unencrypted RSA-3072 key and fails if it is missing or malformed. The temporary key file is removed after signing. No build job receives this signing secret, [not even for releases](build-and-release.md). The opt-in `firmware-preview` PR flow builds without a key, then signs the resulting image in a separate job using trusted signing code from the PR base revision; only a maintainer should apply the label after reviewing the exact PR head. This signs that reviewed code as an official project preview under the same key already trusted by deployed panels.
+### Sign releases on Forgejo
 
-The signing helper explicitly targets ESP32-S3, creates a separate SDK configuration from committed defaults, and checks that RSA signing and OTA signature verification are enabled without hardware Secure Boot before building. This also works on a clean CI runner without a prior `idf.py set-target` step. If an existing build directory was configured for another chip, use a fresh build directory. It never copies the private key into source. Manifest hashes and sizes must describe the final signed binary, not `walldisplay-unsigned.bin`.
+Create a repository **Actions secret** named `OTA_SIGNING_KEY_PEM` and paste the whole PEM
+file with its `BEGIN` and `END` lines. Only the signing jobs use it; the jobs that
+compile code never receive it. Everyone who can push to the repository can still reach
+the secret through a workflow, so limit write access.

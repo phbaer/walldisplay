@@ -1,12 +1,11 @@
 # Known limitations
 
-Status: checked against the code on 2026-12-27 for release 1.4.0. This page lists
-what the panel does not do or protect. The reasons behind the security decisions
-are in the [threat model](threat-model.md).
+What the panel does not do or protect, for release 1.4.0 (checked against the code on
+2026-12-27). The [threat model](threat-model.md) gives the reasons.
 
 ## A panel at a remote location
 
-With the [WireGuard tunnel](../../README.md#wireguard-tunnel) a panel can show and
+With the [WireGuard tunnel](../how-to/networking.md#wireguard-tunnel) a panel can show and
 control Home Assistant from another place, such as a second home or a workshop.
 Whoever holds that panel can read its stored settings:
 
@@ -56,19 +55,20 @@ Also expect the following:
   crash dump.
 - A firmware update through the tunnel can take several minutes: 2.8 MB took about
   five on a test panel. The panel is offline in Home Assistant until it is done.
-- The recovery after a Wi-Fi loss with the tunnel on, and the choice between two
-  known networks in range, have not been tested on a panel.
+- After a short loss of Wi-Fi with the tunnel on, it can take up to 25 seconds more
+  until Home Assistant reaches the panel again.
+- With the tunnel on, the MQTT connection sometimes drops although Wi-Fi and the
+  tunnel server work. The panel reconnects by itself within about 20 seconds and is
+  offline in Home Assistant until then. In tests this happened up to three times in half
+  an hour, and not at all in other runs. The cause is not known. Panels without the
+  tunnel did not show this.
+- Not tested on a panel: the choice between two known networks in range, a loss of Wi-Fi
+  for longer than a few seconds with the tunnel on, a WireGuard server whose address
+  changes, and networks with only IPv6.
+- A panel offers one weather page, one media player, and one page of buttons.
 
 ## Maintenance
 
-- No tool reports new versions or security fixes for the firmware's libraries,
-  such as LVGL and the WireGuard library. They have to be checked by hand before a
-  release.
+- No tool reports new versions or security fixes for the firmware's libraries, such as
+  LVGL and the WireGuard library. They have to be checked by hand before a release.
 - Releases contain no list of the libraries used (SBOM).
-- The repository has no `SECURITY.md` that says how to report a vulnerability.
-- The blueprint and the integration implement the same behaviour twice, so every
-  change is needed in both.
-- Two functions have grown too large to change safely: `async_setup_entry` in the
-  integration and `app_config_set_portal_config` in the firmware.
-- Decisions are recorded in the threat model and the implementation notes, not as
-  separate decision records.

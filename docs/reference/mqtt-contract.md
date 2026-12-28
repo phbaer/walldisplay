@@ -1,112 +1,179 @@
-# MQTT contract and Home Assistant entities
+# MQTT contract
 
-Reference for the panel's MQTT topics, payloads, discovery entities, screenshots, and the release and contract versions. Moved unchanged from the README section "MQTT contract"; the [README](../../README.md) remains the overview.
+The topics, payloads, and Home Assistant entities of a panel, for release `1.4.0` with MQTT
+contract `14`. You need this page to write your own automations, restrict broker rights,
+or find a fault. The integration and the blueprint handle all of it for you.
 
-The firmware, blueprint, custom integration, and Python project release is `1.4.0`; MQTT contract `14`. Both synchronization paths publish retained compatibility metadata to `<base>/set/blueprint_info`:
+## Topics
 
-```json
-{"version":"1.4.0","contract":"14"}
-```
+Every topic starts with the panel's MQTT topic, here `<base>`, for example
+`panel/living-room`.
 
-| Purpose | Topic | Notes |
+| Topic | Meaning | Retained |
 | --- | --- | --- |
-| Availability | `<base>/status` | Retained `online` / `offline`. |
-| Display updates | `<base>/set/...` | Matching retained `state/...` inputs also work. |
-| Commands | `<base>/cmd/...` | Non-retained buttons, media, sync, configuration, OTA, screenshots, and factory reset. |
-| Panel state | `<base>/state/...` | Retained canonical values and diagnostics. |
+| `<base>/status` | `online`, or `offline` when the connection ends, also unexpectedly | Yes |
+| `<base>/set/...` | What the panel shows and how it is configured | Yes |
+| `<base>/cmd/...` | Commands to the panel and presses on it. The panel ignores retained commands. | No |
+| `<base>/state/...` | What the panel reports: accepted values and diagnostics | Yes, except the setup code |
 
-The discovered **Current Panel Page** select offers the enabled pages in navigation order and always `about`, which the panel can show without it being configured. The **Default Panel Widget** select offers only the enabled pages, in the same order. Its value is saved in the panel and applied immediately; it is controlled through `<base>/cmd/config/default_page` and reported at `<base>/state/config/default_page`. Home Assistant's next configuration publish restores its configured startup page, so edit the synchronization configuration for a lasting change. The discovered MQTT device name includes the configured panel name in parentheses, making similarly named panels easy to identify in Home Assistant. Discovery configuration messages use retained QoS 0 to avoid filling the panel's TLS publish queue during reconnect; diagnostic device information is published after connection by the periodic device-info timer. That `state/device` payload includes `firmware_build`, the full source commit SHA (with `-dirty` on local builds containing working-tree changes), alongside the human-readable firmware version. Home Assistant exposes it as **Firmware Build** and as an attribute of **Device Diagnostics**. The About page and serial startup log show the same build ID.
+The panel accepts messages of up to 2047 bytes and ignores longer ones. It reports a
+rejected page layout in `state/config/error` and keeps the last working one.
 
-Contract 14 also adds the setup code. A message on `cmd/config/setup_code`, for example `request`, makes the panel publish its [setup code](../../README.md#initial-setup), not retained, to `state/config/setup_code`. The integration asks for it each time the panel comes online and stores it. For the blueprint, discovery announces a **Setup Code** sensor and a **Show Setup Code** button, both disabled by default, because the history keeps the code.
+`set/blueprint_info` carries the version of the sending side, for example
+`{"version":"1.4.0","contract":"14"}`. The **Contract Compatible** entity shows whether it
+matches the panel. Update both sides together: an older side ignores fields it does not
+know.
 
-Contract 14 also adds [button symbols](button-symbols.md): the optional `icon` field of `set/grid/N` and the `set/buttonN/icon` topic. Both are optional, so an older peer simply shows no symbols. Contract 14 replaces the panel's own media favourites with the player's: it removes `set/media/favoriteN/{label,icon}`, their `state/` echoes, and `cmd/media/favoriteN`. The media page's **Favourites** button opens the browser with `media_content_type` and `media_content_id` both `favorites`, which each synchronization path resolves to the player's favourites folder, and a root request leaves that folder out (see [Media browsing](#media-browsing)). On every discovery publish the panel sends empty retained configs for the retired favourite entities and clears its `state/media/favoriteN/{label,icon}`; each synchronization path clears the `set/media/favoriteN/{label,icon}` it once published. Contract 14 also adds optional browse-response fields (`media_class`, `children_media_class`, `thumbnail`, `thumbnail_base`, `index`; see [Media browsing](#media-browsing)) and the optional weather fields `trend_day_start`, `trend_forecast`, `rain_history`, `rain_forecast`, `rain_forecast_unit`, `pressure_trend`, `pressure_forecast` and `pressure_unit` (see the weather description below); panels ignore fields they do not know, and the panel falls back to generic icons when they are absent. Contract 14 adds `firmware_build` to `state/device`: clean Git builds report the full 40-character source commit SHA, local builds with working-tree changes append `-dirty`, and builds without Git metadata report `unknown`.
+## What the panel shows
 
-Contract 13 adds on-demand media browsing through the configured Home Assistant media player. The panel sends non-retained JSON requests to `cmd/media/browse`; Home Assistant calls `media_player.browse_media`, slices the returned children into pages of up to eight items, then responds on `set/media/browse`. Each item carries its title, media content type and ID, and play/expand flags. The separate `cmd/media/play` request plays a selected item through `media_player.play_media`. Browse responses are non-retained and bounded to fit the panel's MQTT receive buffer. The full-screen browser is described in the [README](../../README.md#home-assistant). LMS's Home Assistant browse limit caps the available results; paging moves through the items returned for the current category.
+| Topic under `<base>/set/` | Payload |
+| --- | --- |
+| `name` | Name of the panel. It derives the hostname and reports it in `state/hostname`. |
+| `clock`, `date` | Text for the top bar. A clock message also tells the panel that Home Assistant is alive, so it is sent every minute. |
+| `chipN` (N = 1–4) | Text of the chip; empty hides it. |
+| `chipN/color` | `#RRGGBB`, or `ok`, `warn`, `alert`, `blue`, `neutral`. |
+| `chipN/icon`, `buttonN/icon` | Name of a [symbol](button-symbols.md); empty or unknown shows none. |
+| `buttonN/label` (N = 1–5) | Text of the footer button. |
+| `buttonN/state` | `on`, `off`, or another state of its entity. |
+| `grid/N` (N = 1–6) | `{"label":"Lights","icon":"light","state":"on"}`; the state `stateless` marks a button that only runs an action. |
+| `pages` | [Page layout](#page-layout) |
+| `display_power` | `{"dim_after":300,"off_after":600,"dim_percent":20}`; 0 seconds turns a step off. |
+| `weather` | [Weather](#weather) |
+| `media`, `media/power`, `media/browse` | [Media](#media) |
+| `screenshots_enabled` | `ON` or `OFF` |
 
-Contract 12 broadens `state/device.ipv6_global` to prefer IPv6 ULA addresses before global addresses and permits bracketed IPv6 hosts in `state/screenshot.url`. Releases `1.3.1` (setup portal hardening) and `1.3.2` (internal firmware structure) do not change the contract.
+The inputs for name, clock, date, weather, media, chips, footer buttons, and
+`display_power` also work as retained `state/...` topics.
 
-Contract 6 adds retained `<base>/set/pages` configuration and `<base>/state/config/pages` canonical reporting. Contract 8 adds the `about` page. Contract 9 expands the ordered page layout to five slots (`page1` through `page5`):
+### Page layout
 
 ```json
 {"pages":["weather","media","about"],"default_page":"weather","titles":{"weather":"Weather","media":"Media","buttons":"Buttons","about":"About"},"tab_titles":false}
 ```
 
-The optional `tab_titles` boolean (contract 14) shows the page titles under the tab icons; it defaults to `false`, icons only.
+`pages` holds up to five different pages. The payload must be shorter than 1024 bytes. The
+accepted layout is in `state/config/pages`.
 
-The payload must be shorter than 1024 bytes. Each `<base>/set/grid/N` (N = 1–6) carries retained JSON such as `{"label":"Lights","icon":"light","state":"on"}`; use `stateless` for action-only controls. The optional `icon` (contract 14) names a [button symbol](button-symbols.md) shown above the label; a control shows when it has a label, a known symbol or both, and an empty or unknown `icon` shows the label alone. Presses publish non-retained `press` to `<base>/cmd/gridN`. Synchronization paths ignore presses for hidden controls or a disabled buttons page. Upgrade firmware and the selected synchronization path together to release 1.0.0 / contract 9; older weather/media topics remain supported, but older peers cannot use the five-slot layout and report a compatibility mismatch.
+### Weather
 
-Display data uses `set/name`, `set/weather`, `set/media`, `set/clock`, `set/date`, `set/chipN`, `set/chipN/color`, `set/chipN/icon`, `set/buttonN/label`, `set/buttonN/icon`, and `set/buttonN/state`. `set/buttonN/icon` (contract 14, retained, up to 31 bytes) names a [button symbol](button-symbols.md) shown to the left of the footer label; a footer button shows when it has a label, a known symbol or both. `set/name` carries the human display label; the firmware derives and applies the Wi-Fi hostname and publishes both `state/name` and `state/hostname`. The header shows the clock with the date below it at the left, 8 px from the top and left edges. Select 24-hour (default) or 12-hour time in either synchronization path. Two status icons stand in a column at the right edge: the Wi-Fi arcs show the signal, and the home symbol shows MQTT until the broker is connected, then Home Assistant; a connection problem replaces the date with its name. Between them, the four chips keep fixed places in a 2×2 grid (1 2 above, 3 4 below), so an empty chip leaves a gap rather than moving the others. A chip is a field with an optional symbol and its value; a state colour from `set/chipN/color` tints it, and `neutral` leaves it plain. It accepts `#RRGGBB` or a name: `ok`/`green`, `warn`/`warning`/`amber`/`yellow`, `alert`/`alarm`/`red`/`error`, `blue` and `neutral`; the discovered **Chip N Color** text entities accept the same values in lower case. `set/chipN/icon` (contract 14, retained, up to 31 bytes) names a [symbol](button-symbols.md) shown before the value; an empty or unknown name shows none. The Home Assistant indicator turns green on the global `homeassistant/status=online` birth message and on the retained clock synchronization published every minute by either synchronization path. This panel-local heartbeat also fixes the amber state when the panel connects after Home Assistant has already started. Discovery publication is best effort: a transient MQTT disconnect during reconnect no longer aborts the firmware, and discovery is retried on the next connection. `set/media` accepts plain text or JSON, for example:
+Plain text, or JSON with these fields, all optional:
 
-```json
-{"state":"playing","title":"Track","artist":"Artist","artwork_url":"https://example.invalid/cover.jpg"}
-```
-
-Media commands are `cmd/media/previous`, `play_pause`, `next`, `power_off`, `volume_down`, `volume_up`, and `volume`. The `power_off` command is a toggle when a **Media power switch** is configured; both synchronization paths call `homeassistant.toggle` and publish its retained state through `set/media/power` as `{"configured":true,"state":"on"}`. The panel shows the power control only when `configured` is true and highlights its current state. With no configured switch, the control remains hidden. Two rows of equal buttons sit at the bottom of the media page: the accent-tinted transport row (previous, play/pause, next, and the power button) at the very bottom, and **Favourites** and **Library** above it. The cover card (cover, title, and details) is centred in the space above them, which grows when the footer is hidden, and a vertical volume control runs along its right edge: `+` at the top and `−` at the bottom support a tap for a small adjustment or press-and-hold repeat, while the slider between them (with an enlarged touch area) publishes `cmd/media/volume` with an integer percentage from 0 to 100 and follows the `volume_level` media-state field. The media page uses a 144 px cover-art area and a metadata column with the title in a larger font (up to two lines) followed by artist, album, and source; the play/pause button shows the playback state. `walldisplay_sync` fetches the selected player's artwork with a 1 MiB download limit and a 16-megapixel decode limit, converts it to a bounded JPEG, and serves it from a random-token panel URL with a content revision; configure an internal or external Home Assistant URL reachable from the panel. Firmware TLS uses dynamic record buffers so artwork HTTPS fetches can coexist with the persistent MQTT session. Failed artwork downloads remain retryable. Newer requests and clear operations supersede old downloads; successful sources are refreshed after a 60-second cache interval on the next media update. Configuration, clock, controls, weather, and media publish independently, so slow or failed artwork cannot block control configuration. MQTT Sync remains a no-custom-code alternative and forwards its media URL directly, so its source must already be a reachable baseline JPEG.
-
-### Media browsing
-
-The **Library** and **Favourites** buttons open the full-screen media browser described in the [README](../../README.md#home-assistant). For **Library** the panel requests the root with `{"offset":0}`, and both paths leave the child whose `media_content_type` is `favorites` out of the root. For **Favourites** it requests `{"media_content_type":"favorites","media_content_id":"favorites","offset":0}`; both paths browse the root, find that child, and browse it instead, or answer with an `error` when the player has none. The panel and sends navigation requests with the current `media_content_type`, `media_content_id`, and an `offset`. Each request uses non-retained `<base>/cmd/media/browse`; the selected synchronization path calls `media_player.browse_media` for its configured media player and publishes a non-retained response to `<base>/set/media/browse`. Both paths normalize Home Assistant results whether returned as mappings or `BrowseMedia` objects. The response format is:
-
-```json
-{"title":"Albums","children_media_class":"album","thumbnail_base":"https://ha.example/api/walldisplay_sync/thumbnail/<entry>/<token>/<revision>/","offset":0,"total":3,"items":[{"title":"Album","media_content_type":"album","media_content_id":"42","media_class":"album","can_expand":true,"can_play":true,"thumbnail":true}]}
-```
-
-Optional fields, all added in contract 14:
-
-| Field | Sent by | Meaning |
-| --- | --- | --- |
-| `media_class` (item) | both paths | Home Assistant `media_class` of the item (at most 23 characters); selects the row icon. |
-| `children_media_class` | both paths | Class of the folder's children; album, artist, playlist, podcast, movie, TV show, and season folders with thumbnails are shown as a cover grid. |
-| `thumbnail` (item) | integration | `true` when a thumbnail is available for this item. |
-| `thumbnail_base` | integration | HTTP(S) URL prefix; the panel fetches the thumbnail of the item at absolute index `N` from `<thumbnail_base>N` as a 104 px square baseline JPEG. |
-| `index` | both paths, on request | Letter index of an alphabetical folder: `[["#",0],["A",7],["B",52]]`, pairs of a label and the absolute index of its first item, in rising order. `#` stands for digits and symbols, `…` for other scripts. |
-
-The panel adds `"index":true` to the first request for a folder; later requests for the same folder leave it out. Home Assistant returns folders in the player's order without its sort keys, and players sort albums by their first word but people by surname (Lyrion lists "Douglas Adams" under A). Both paths therefore look for the longest run of titles in alphabetical order, first by the first word without a leading article (The, El, La, Los, Las, Le, Les), then by any word of the title. Accented Latin letters count as their base letter. The index is left out when the folder has fewer than 20 items, fewer than 90 % of its titles fit, or only one letter occurs, so track lists and "New Music" have none. For names sorted by surname a letter can start a few items off. The rules live in `browse_index.py` and, with the same results, in the blueprint's response template. The panel ignores an invalid index.
-
-`walldisplay_sync` resolves each item's Home Assistant thumbnail against the configured internal or external Home Assistant URL, downloads it with the artwork limits, centre-crops it, and serves it at `/api/walldisplay_sync/thumbnail/<entry>/<token>/<revision>/<index>` without Home Assistant authentication: a random per-entry token protects the view, a revision identifies the folder listing, and only registered sources can be fetched. It keeps up to four folder revisions and 96 images. The blueprint sends no thumbnail fields, so the panel shows media-class icons only.
-
-Items include the HA content type and ID plus `can_expand` and `can_play`. Expanding an item sends another browse request. The item play affordance sends its type and ID as JSON to non-retained `<base>/cmd/media/play`, which invokes `media_player.play_media`. The panel requests eight items at a time as the list scrolls in either direction and keeps at most 24 in memory; it pages within the result returned by Home Assistant. A request that gets no response within 8 seconds is reported as failed and can be retried. Results are therefore capped by the configured media player's browse limit. An `error` string in an empty response indicates a failed browse request; it repeats the requested `offset` (0 when the request was invalid), and the panel ignores a response whose `offset` differs from its latest request. An error from an older integration or blueprint always carries 0, so for a later page the panel reports the failure only after the 8 seconds. Responses are bounded to 1800 bytes by the integration; the blueprint response is sized for the same panel receive limit.
-
-The panel accepts payloads of up to 2047 bytes. It ignores a longer one and logs a warning, so both synchronization paths round the weather series to two decimals and shorten long media texts.
-
-Weather accepts text or JSON with `condition`, `temperature`, `humidity`, `pressure`, `wind_speed`, `rainfall`, `irradiance`, a `trend` of up to 25 historic temperature values ending with the current value, an optional `trend_forecast` of up to 12 hourly forecast temperatures after now, an optional `rain_history` with the measured rain in each `trend` hour (index-aligned with `trend`), an optional `rain_forecast` with the precipitation forecast for each forecast hour, and up to three forecast entries. The current temperature uses a larger bold value; available humidity, pressure, wind, rain, and solar-irradiation readings form a vertically aligned icon-led column on the right. Humidity uses a droplet, rain uses a downpour marker, and wind uses wave marks. The `wind_unit`, `rainfall_unit`, and `irradiance_unit` fields preserve sensor units. The panel renders the last 24 hours of temperature history as a full-width graph beneath current conditions, without a page title or axis lines: dashed guides at the highest and lowest values, labelled on the left, a line labelled 0° when 0° lies in range, faint guides at whole-degree steps between them (1, 2, 5, 10, 20 or 50 degrees, the finest that leaves about 28 px per guide; guides next to the extremes are left out), a transparent fill between the curve and 0° (warm above, cold below; to the axis when 0° is out of range), a dot for the current value, and a dashed vertical line labelled `0:00` (`12 AM` with the 12-hour clock) at each midnight in view. After the dot, the `trend_forecast` values continue the curve one hour apart, drawn fainter with a lighter fill, and the value guides cover them too. Both sync paths fill `trend_forecast` from `weather.get_forecasts` with `type: hourly`, taking the first 12 entries whose `datetime` lies after now; a provider without an hourly forecast, or a failed call, leaves it empty and the graph ends at the dot. `rain_forecast` comes from the same entries' `precipitation` (a missing value counts as dry). `rain_history` comes from hourly Recorder statistics of the optional rainfall sensor: the hourly `change` of a total such as a rain counter, or the hourly `mean` of a rate in mm/h. Hours without statistics, including the current one, count as dry, and without any statistics the field is empty. Both are drawn as blue bars rising from the bottom of each hour, measured rain solid and forecast rain lighter, 4 mm (0.16 in) or more reaching 40% of the plot height, with the wettest hour labelled; `rain_forecast_unit` is the weather entity's `precipitation_unit`, `mm` when absent, and the panel assumes `rain_history` uses it too; the panel uses only as many values as it has forecast temperatures. The forecast is sent only when the trend has a current value to continue from. Air pressure is drawn as a thin violet line on its own scale (at least 4 hPa, or 0.12 for values below 100 such as inHg), fainter over the forecast, with its highest and lowest values and `pressure_unit` labelled at the right edge of the plot. `pressure_trend` holds the hourly Recorder mean of the optional pressure sensor for each `trend` hour, `null` for an hour without statistics, and the current value last; `pressure_forecast` holds the `pressure` of each forecast hour, or `null`, shifted so that the first known hour equals the current value: forecasts give sea-level pressure while a station sensor measures it at its altitude, and the graph shows the tendency. Both are empty without statistics for a pressure sensor (the weather entity's pressure attribute has none), and the panel then draws no pressure line. `pressure_unit` is the sensor's unit of measurement, or the weather entity's `pressure_unit`, `hPa` when absent; the panel assumes the forecast uses it too. Like `trend_day_start`, all of these fields were added in contract 14. Forecast cards show the day with its high/low range directly below and the condition icon on the right. The optional `trend_day_start` field gives the index in `trend` of the first sample of the current local day, or is `null` when the trend does not cross midnight. Both sync paths derive it from the Recorder start times, so hours missing from the statistics do not shift the marker. It was added in contract 14. Without it, the panel places the line from the last `set/clock` text it received (`HH:MM` or `H:MM AM/PM`) when the trend arrived, which may be off by up to an hour because the last sample is the current value rather than an hourly mean; with neither, it draws no day line. Both sync paths request 24 hourly Recorder means for the optional temperature sensor (or the weather entity when no sensor is configured), then append the current value. The trend requires Recorder data and a source entity that provides long-term statistics, normally a temperature sensor with `state_class: measurement`; otherwise the curve remains hidden. Both sync paths use tomorrow through day +3 only for the forecast cards; optional temperature, humidity, pressure, wind-speed, rainfall, and irradiance sensors override their matching weather-entity attributes. Wind falls back to the standard weather `wind_speed`/`wind_speed_unit` attributes; rainfall and irradiance use matching attributes when a provider exposes them. A configured footer state entity is toggled on press; otherwise the integration emits an event and MQTT Sync runs its configured action. `cmd/wake` and any touch restore brightness (a touch on a dark display only wakes it), while `cmd/sync` requests a complete refresh.
-
-The MQTT device exposes **IP Address** (IPv4), **IPv6 Address** (global), and **IPv6 Link-local Address** diagnostics. Addresses refresh every minute; missing IPv6 addresses report `unavailable`. These firmware-discovered entities, **Screenshot Token**, **Capture Screenshot**, and **Screenshot Status** are identical for the blueprint and custom integration paths. Enable screenshots in the selected synchronization path after setting the token. Press **Capture Screenshot** on the device to capture its current page. **Screenshot Status** displays `capturing`, `ready`, or `error`; its attributes include the capture name, the download URL and byte count on success, or `error` (ESP-IDF error name) and `stage` on failure. Rejected requests also publish an error, covering disabled/uninitialized capture, invalid names, and a busy queue. The download still requires the bearer token.
-
-Contract 11 adds the non-retained `cmd/config/screenshot_token` configuration command, screenshot status discovery/error attributes, and IPv6 diagnostics. Token commands persist in NVS without rebooting, never echo the secret in state, and reject retained command deliveries. The password-mode text entity is command-only, so it does not reveal the saved token. Home Assistant sends the token through MQTT; restrict broker access and use TLS. Token settings belong to the device and are not overwritten by blueprint/integration synchronization.
-
-The physical panel’s Home Assistant device exposes every canonical MQTT command and writable input through discovery. The custom integration explicitly links its native button/event/sensor entities to the existing MQTT-owned device after setup or discovery. It avoids creating a second integration-owned device, because Home Assistant can scope device identities to separate integration entries even when their identifiers match. On integration reload it moves existing entities, including disabled ones, before automatically removing empty legacy WallDisplay Sync devices. The MQTT device’s internal registry ID, name/area settings, and existing entity IDs/unique IDs are retained. The removed duplicate’s device ID cannot also be retained: review automations targeting that integration-only device ID. Devices with remaining entities, other integration ownership, or child devices are left untouched. If MQTT discovery is not yet available, cleanup waits and entities remain available; ambiguous MQTT matches are not consolidated. Firmware discovery must be enabled; blueprint users receive the same firmware entities. The integration still requires manual automations for action-only footer/grid events and wake-up triggers.
-
-| Device controls or information | MQTT endpoints (under the panel topic) |
+| Field | Meaning |
 | --- | --- |
-| Panel name, hostname, clock and date | `set/name`, `state/hostname`, `set/clock`, `set/date` |
-| Current page, startup page, layout payload and full layout attributes | `cmd/page`, `state/page`, `cmd/config/default_page`, `set/pages`, `state/config/pages` |
-| Dim After, Screen Off After, Dim Brightness, display JSON editor/status | `set/display_power`, `state/display_power` |
-| Screenshot enable, token, capture button, named capture editor and status/error attributes | `set/screenshots_enabled`, `cmd/config/screenshot_token`, `cmd/screenshot`, `state/screenshot` |
-| Weather/media JSON editors and full payload attributes | `set/weather`, `set/media`, `state/weather`, `state/media` |
-| Media previous/play-pause/next/power-off/volume-down/volume-up, volume percentage, browse and select | `cmd/media/{previous,play_pause,next,power_off,volume_down,volume_up,volume,browse,play}` |
-| Media browse response | `set/media/browse` |
-| Media power JSON editor/status | `set/media/power` |
-| Five footer press buttons, labels, symbols, input-state selects and last-action diagnostics | `cmd/buttonN`, `set/buttonN/{label,icon,state}`, `state/buttonN_action` |
-| Six grid press buttons, JSON editors and state/label attributes | `cmd/gridN`, `set/grid/N`, `state/grid/N` |
-| Four chip text, colour and symbol editors/diagnostics | `set/chipN`, `set/chipN/color`, `set/chipN/icon` |
-| Wake/sync, setup AP, reboot, factory reset, MQTT topic | `cmd/wake`, `cmd/sync`, `cmd/config/{ap,reboot,factory_reset,base_topic}` |
-| Update manifest command and update progress/error attributes | `cmd/update`, `state/update` |
-| Sync compatibility editor, contract/configuration errors and complete device diagnostics | `set/blueprint_info`, `state/contract_version`, `state/config/error`, `state/device` |
+| `condition` | Weather condition of Home Assistant, for example `rainy`. |
+| `temperature`, `humidity`, `pressure`, `wind_speed`, `rainfall`, `irradiance` | Current values. |
+| `wind_unit`, `rainfall_unit`, `irradiance_unit`, `pressure_unit` | Units; `pressure_unit` defaults to `hPa`. |
+| `forecast` | Up to three days: `[{"day":"Mon","condition":"sunny","high":21,"low":12}]`. |
+| `trend` | Up to 25 hourly temperatures, the current one last. |
+| `trend_day_start` | Position in `trend` of the first value of today, or `null`. |
+| `trend_forecast` | Up to 12 hourly temperatures after now. |
+| `rain_history`, `rain_forecast` | Rain per hour for `trend` and `trend_forecast`. |
+| `rain_forecast_unit` | Unit of both rain series; default `mm`. |
+| `pressure_trend`, `pressure_forecast` | Air pressure per hour, `null` where unknown. The forecast is shifted to continue from the current value. |
 
-JSON editors are command-only and accept up to 255 characters, Home Assistant’s text-entity limit. Use the integration/blueprint configuration or Home Assistant’s MQTT publish service for longer weather/media/layout JSON (firmware limits still apply). Full received JSON remains visible in sensor attributes even when it exceeds the sensor-state length limit. Number controls preserve the other display settings, including zero values that disable dim/off timers. Payload editors publish non-retained messages; accepted configuration continues to be reported as retained canonical state. `cmd/update` accepts either a complete HTTPS manifest URL or the JSON object `{"url": "https://…", "allow_downgrade": true}`. `allow_downgrade` is optional, must be a boolean and defaults to `false`; any other value, such as `"true"` in quotes, is refused with its own message in `state/update`; see [Install older firmware](../how-to/build-and-release.md#install-older-firmware). Legacy `state/...` input aliases and `cmd/reboot` share the canonical controls rather than creating duplicates. Hostname is derived from the panel name and is read-only.
+### Media
 
-Device Diagnostics includes every published device field: IPv4/IPv6, MAC, firmware version and build ID, synchronization versions/contracts, hardware model, configured panel name/topic/discovery prefix, Wi-Fi SSID/BSSID/channel/RSSI, configuration flags, TLS requirement, whether a screenshot token is configured, running partition, reset reason, uptime, and current/minimum heap and PSRAM. Credentials and token contents are never returned. Screenshot and update diagnostics preserve their complete error/progress payloads as attributes; grid payloads are reported only after the panel accepts them. The build ID is the full Git commit hash, with `-dirty` appended when the source had uncommitted changes, or `unknown` when it was built without Git; the About page shows its first seven characters.
+```json
+{"state":"playing","title":"Track","artist":"Artist","album":"Album","source":"Radio","volume_level":0.4,"artwork_url":"https://example.invalid/cover.jpg"}
+```
 
-The selected synchronization path remains authoritative: its next publish can restore configured names, page layouts, display settings, labels, colours, or input state after a manual device edit. Edit the integration or blueprint configuration for lasting changes. Media, footer, and grid command buttons invoke that path’s existing routing, and may operate the configured Home Assistant devices. Native Wake Panel/Sync Panel/hostname/AP entities are retained for existing automations and now share the physical device with their firmware counterparts.
+`set/media` also accepts plain text. The panel loads the cover from `artwork_url`, which
+must be a baseline JPEG. `set/media/power` is
+`{"configured":true,"state":"on"}`; the power button appears only when `configured` is
+true.
 
-**Capture Screenshot** explicitly sends the name `screenshot`, which is also the default used by `/screenshot.bmp` without a query. Older discovery configurations used Home Assistant’s default payload `PRESS`, creating a capture named `PRESS`; use `?name=PRESS` to retrieve those captures until discovery is refreshed. **Capture Screenshot** (or `cmd/screenshot`) stores a 480×480 BMP in LittleFS and publishes progress at `state/screenshot`, including a LAN URL when complete. Publish an optional alphanumeric, `_`, or `-` name as the command payload to retain a named capture; retrieve it from `http://<panel>:8080/screenshot.bmp?name=<name>` with `Authorization: Bearer <token>`. Set the password-mode **Screenshot Token** text entity on the Home Assistant MQTT device (32–64 ASCII letters/digits), provision `security.screenshot_token` in firmware YAML, or set the token in the local setup portal, and enable **Enable authenticated screenshots** in either Home Assistant synchronization path first. `cmd/page` accepts the ID of an enabled page (`weather`, `media`, `buttons`, or `about`), enabling non-touch visual checks. Requests for disabled pages are rejected. Run `SCREENSHOT_TOKEN=<token> PANEL_TOPIC=<base-topic> PANEL_HOST=<panel-ip> bash tools/capture_screenshots.sh` to publish fixed full/minimal-weather and idle/playing-media fixtures, capture each page, and download BMPs. [`tools/capture_screenshots.sh`](../../tools/capture_screenshots.sh) also accepts optional `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TLS`, `MQTT_CAFILE`, `MQTT_CAPATH`, `OUTPUT_DIR`, `SETTLE_SECONDS`, `CAPTURE_TIMEOUT_SECONDS`, and `RUN_ID` values. `MQTT_TLS=1` uses the system CA directory unless `MQTT_CAFILE` is supplied. Screenshot support retains the LVGL-owned display handle rather than the temporary startup board structure, so captures remain valid after the startup task returns. It copies the frame buffer the panel is showing, not LVGL's active draw buffer, which holds the previous frame. Captures can take several seconds while the panel renders; the default per-capture timeout is 45 seconds. It requires `mosquitto_pub`, `mosquitto_sub`, `curl`, and `timeout`; failures print the last panel status messages or explain when no status was received. The HTTP endpoint requires a bearer token and returns `Cache-Control: no-store`. Repeated captures with the same name replace the previous BMP after the new file has finished writing. It retains at most four named captures and removes captures on reboot. Captures are disabled by default; the HTTP endpoint rejects every request until a token has been configured. HTTP is not encrypted: keep this endpoint on an isolated trusted LAN, or use a TLS reverse proxy. The token is never included in MQTT status URLs.
+## Commands
 
-Screenshot storage uses the pinned `joltwallet/littlefs` ESP-IDF component. A completed temporary BMP is closed before LittleFS atomically renames it over the previous capture, so repeated names work without a delete-before-rename window. Both the MQTT Sync blueprint and `walldisplay_sync` integration use the same existing screenshot commands, status, authentication, and enable settings; the filesystem change adds no MQTT contract changes.
+| Topic under `<base>/cmd/` | Payload and effect |
+| --- | --- |
+| `wake` | Wakes the display. |
+| `sync` | Asks Home Assistant to send everything again. |
+| `page` | Shows an enabled page, or `about`. |
+| `screenshot` | Captures the screen; an optional name of letters, digits, `_`, `-`. |
+| `update` | Installs firmware: the HTTPS address of a manifest, or `{"url":"https://…","allow_downgrade":true}`. |
+| `config/default_page` | Changes the startup page. |
+| `config/base_topic` | Changes the MQTT topic and restarts the panel. |
+| `config/screenshot_token` | Sets the screenshot token. It is never reported back. |
+| `config/setup_code` | Any text; the panel answers once in `state/config/setup_code`. |
+| `config/ap` | `ON` or `OFF`: opens or closes the setup network. |
+| `config/reboot` | Restarts the panel. `cmd/reboot` does the same. |
+| `config/factory_reset` | Erases all settings and restarts the panel. |
 
-The `storage` partition keeps its existing label, legacy `spiffs` subtype, offset `0x930000`, and size `0x6D0000`. LittleFS locates it by label regardless of subtype, allowing application-only OTA without rewriting the partition table. On its first mount, blank or SPIFFS-formatted storage is automatically reformatted as LittleFS, discarding only transient screenshots. Wi-Fi, MQTT, screenshot tokens, and panel configuration stay in separate NVS partitions. Storage initializes at boot so a token configured later through Home Assistant can enable captures. Rolling back to SPIFFS firmware reformats this same partition back to SPIFFS when screenshot support initializes; upgrading again reformats it to LittleFS. Captures are already removed on reboot. This filesystem migration is included in release `1.2.1`, as explicitly selected by the maintainer. Hardware upgrade/rollback, interrupted-write, and display-response checks remain required before release; see [LittleFS acceptance](../acceptance/littlefs-storage.md).
-### Screenshot preview in Home Assistant
+The panel itself sends these when someone presses a button:
 
-The custom integration provides **Panel Screenshot**, an image entity on the physical MQTT device. In **Configure → Screenshots**, set `screenshot_token` to the same token configured on the panel and enable screenshots in the selected synchronization path. The preview token is stored in the integration configuration, not sent to the panel; update it there if the panel token changes. On each successful capture the integration fetches its named BMP with bearer authentication and converts it to PNG. Home Assistant serves the preview through its authenticated image proxy; the panel token is never put in the browser URL or entity attributes. Add **Panel Screenshot** to a **Picture Entity** dashboard card. Capture/error/name/stage and preview download errors are available as image-entity attributes; a failed capture keeps the last successful preview. Offline status clears the cached image until another capture is reported. Home Assistant must be able to reach the panel on port 8080. The proxy uses only addresses from `state/device`, tries private IPv4 followed by IPv6 ULA (`fc00::/7`), and never follows the advertised screenshot URL or HTTP redirects. Globally routable IPv6 and link-local IPv6 (which need a Home Assistant interface scope) are excluded from automatic authenticated previews; use a ULA prefix for IPv6-only previews. Direct downloads support bracketed global IPv6 addresses on the trusted LAN as well.
+| Topic under `<base>/cmd/` | Sent when |
+| --- | --- |
+| `buttonN` | Footer button: `toggle`. |
+| `gridN` | Button on the buttons page: `press`. |
+| `media/previous`, `media/play_pause`, `media/next`, `media/volume_down`, `media/volume_up` | The media buttons. |
+| `media/volume` | The volume slider: 0 to 100. |
+| `media/power_off` | The power button; it toggles the configured switch. |
+| `media/browse`, `media/play` | The library, see below. |
 
-For the MQTT Sync blueprint path, install the custom integration as a passive preview companion with `screenshot_preview_only: true` and the same `panel_topic`/`screenshot_token`. Preview-only mode loads only the image platform, subscribes to device/status/capture messages, and publishes no synchronization, commands, or update checks. Keep the blueprint as the sole synchronization path and enable screenshots there. The blueprint itself cannot proxy authenticated HTTP images; this intentional delivery difference does not remove any blueprint capability. The complete integration-editor example includes both preview settings. Enabling preview-only mode on an existing full integration entry unloads its active synchronization and other entity platforms; disable it again only after disabling the blueprint.
+## Media browsing
+
+The panel asks for a folder with a message to `cmd/media/browse`:
+
+```json
+{"media_content_type":"album","media_content_id":"42","offset":0,"index":true}
+```
+
+Without type and ID it asks for the top folder. The favourites have `favorites` as both.
+Home Assistant answers on `set/media/browse`, not retained, with up to eight entries:
+
+```json
+{"title":"Albums","children_media_class":"album","offset":0,"total":3,"items":[{"title":"Album","media_content_type":"album","media_content_id":"42","media_class":"album","can_expand":true,"can_play":true}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `offset`, `total` | Position of the first entry, and the number of entries. The panel ignores an answer with another `offset` than it asked for. |
+| `media_class`, `children_media_class` | Choose the symbols, and a grid of covers for albums, artists, and similar. |
+| `thumbnail` (entry), `thumbnail_base` | Integration only: entry `N` has a cover at `<thumbnail_base>N`. |
+| `index` | On request, for alphabetical folders with at least 20 entries: `[["#",0],["A",7]]`, the first position of each letter. |
+| `error` | The request failed. |
+
+Without an answer the panel reports a failure after eight seconds. `cmd/media/play` carries
+the type and ID of the entry to play. An index for names that the player sorts by surname
+can start a few entries off.
+
+The integration serves covers without a login, at addresses that contain a random token.
+
+## What the panel reports
+
+| Topic under `<base>/state/` | Content |
+| --- | --- |
+| `device` | Addresses, Wi-Fi, versions, uptime, last reset reason, memory, and flags. `ipv6_global` prefers a local address (ULA) over a global one. `firmware_build` is the source commit, with `-dirty` for a build with local changes. |
+| `update` | `state` (`idle`, `queued`, `checking`, `installing`, `error`), with details and version. |
+| `screenshot` | State, name, address, and size of the last capture, or the error and where it happened. |
+| `page` | The page that is shown. |
+| `config/pages`, `config/default_page`, `config/ap`, `config/base_topic` | Current configuration. |
+| `config/error` | The last rejected configuration. |
+| `config/setup_code` | The setup code, once after a request, not retained. |
+| `contract_version` | The panel's MQTT contract. |
+| `buttonN_action` | Last press of a footer button. |
+
+Other `state/...` topics repeat the accepted `set/...` value. Passwords and tokens are never
+reported.
+
+## Entities in Home Assistant
+
+The panel announces its entities through MQTT Discovery, whether you use the integration or
+the blueprint. The integration adds its own buttons, events, and the screenshot picture to
+the same device.
+
+| Entities | Purpose |
+| --- | --- |
+| **Current Panel Page**, **Default Panel Widget** | Show a page now; choose the startup page. |
+| **Wake Panel**, **Sync Panel**, **Reboot Panel** | Commands without a setting. |
+| **Factory Reset and Reboot** | Erases all settings. |
+| **Dim After**, **Screen Off After**, **Dim Brightness** | Display settings. |
+| **Panel Name**, **Panel MQTT Topic** | Name and topic. |
+| **Setup Access Point**, **Setup Code**, **Show Setup Code** | The [setup page](../../README.md#open-the-setup-page-again). The last two are disabled by default. |
+| **Firmware Update Status**, **Panel Update Manifest URL** | [Updates](../how-to/build-and-release.md#install-an-update-by-hand). |
+| **Capture Screenshot**, **Capture Named Screenshot**, **Screenshot Status**, **Screenshot Token**, **Enable Screenshots** | [Screenshots](../how-to/screenshots.md). |
+| **Device Diagnostics**, **IP Address**, **Wi-Fi Signal**, **Uptime**, **Last Reset Reason**, and others | Diagnostics. |
+| **Footer N …**, **Buttons Page N …**, **Chip N …**, **Media …**, and the entities ending in **Payload** | Every topic above as an entity, mainly for tests. Text entities take at most 255 characters. |
+
+Changes on these entities last until the integration or blueprint sends its own values
+again. Edit the configuration there for lasting changes.

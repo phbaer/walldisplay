@@ -1,17 +1,39 @@
-# Hardware, display pipeline, and firmware updates
+# Hardware and updates
 
-Explains the display and memory design, Wi-Fi limits, and how OTA updates behave on the panel. Moved unchanged from the README section "Hardware and release notes"; the [README](../../README.md) remains the overview.
+How the panel behaves, and what to check when something does not work.
 
-LVGL uses byte-swapped RGB565 in direct mode with two complete PSRAM frame buffers. UI cards use opaque fills and avoid clipped-corner layers so the software renderer does not allocate large intermediate surfaces on every refresh. The task watchdog timeout is 30 seconds to allow the initial full-screen composition to complete while retaining watchdog protection.
+## Hardware
 
-The [LVGL allocator](../../src/lvgl_memory.c) uses byte-addressable PSRAM for allocations and resizes, including widgets and styles. The fixed 64 KiB pool in RC3 ran out while creating the Music Library. The general C heap removed that limit but placed small allocations in internal RAM, leaving too little contiguous space for Wi-Fi, DMA and TLS when MQTT synchronization overlapped an HTTPS artwork download. The custom allocator never falls back to internal RAM. If PSRAM is exhausted, allocation fails and LVGL can assert. LVGL heap statistics cover the entire shared PSRAM heap.
+The firmware supports only the Guition ESP32-4848S040: ESP32-S3, 16 MB flash, 8 MB PSRAM,
+a 480×480 display (ST7701), and touch (GT911). Relays on some versions of the board are
+not used.
 
-After UI initialization and every 60 seconds, the serial log reports `Internal RAM (bytes)`. Check `free` (current free internal byte-addressable memory), `minimum` (sum of per-region low-water marks since boot), `largest` (largest available block) and `largest_dma` (largest block also suitable for DMA). A large free total can hide fragmentation. To check startup, watch for MQTT connection, panel updates and artwork rendering without allocation errors or disconnections. These measurements stay local to the panel. The existing MQTT heap totals include external RAM.
+## Wi-Fi reception
 
-Target hardware: ESP32-S3, 16 MB flash, octal PSRAM, 480×480 ST7701 RGB display, and GT911 touch. LVGL uses byte-swapped RGB565 in direct mode with two complete PSRAM frame buffers. The RGB panel transfers through 40-line internal bounce buffers and releases a frame only after its full transfer completes, so page changes never modify the frame currently being scanned. The normal pixel clock is 10 MHz to leave bandwidth for Wi-Fi, MQTT, and LVGL. The firmware moves executable and read-only data to PSRAM and uses the ESP32-S3 64-byte data-cache line to reduce bounce-buffer refill stalls; recurring RGB DMA restarts remain disabled because they produce a visible flash. Album artwork remains in PSRAM so the internal DMA-capable memory stays available for the RGB bounce buffers. The LVGL task and JPEG artwork decoder use 16 KiB and 12 KiB stacks in PSRAM respectively; this covers the deeper media-page render path without taking memory from the display DMA path. OTA lowers the pixel clock and protects the backlight while flash access competes with display transfers. The partition table provides writable `appcfg`, NVS, factory and OTA slots, and screenshot storage mounted with LittleFS.
+The panel uses only 2.4 GHz and already sends with the highest power the chip allows. A
+weak connection shows as lost MQTT connections and failed updates. The About page
+and the **Wi-Fi Signal** entity give the signal strength: better than -67 dBm is good, below
+-75 dBm is weak. A closer access point or a less crowded channel helps.
 
-The firmware requests the ESP32-S3 driver maximum Wi-Fi transmit power (19.5 dBm in the driver's quarter-dBm units). The access point's regulatory domain can reduce that value, and the actual antenna and local regulations always take precedence. There is no separate software control that increases receive sensitivity; improve reception with a closer access point, less crowded channel, better antenna placement, or a wired/mesh backhaul. A weak link can cause both MQTT commands and HTTPS OTA manifest downloads to time out. TLS uses dynamic record buffers with a 16 KiB inbound limit and a 2 KiB outbound limit. OTA pauses MQTT and artwork transfers while it obtains the manifest and image, leaving enough internal RAM for HTTPS. Firmware is downloaded in independently verified 32 KiB HTTP range requests, which also allows recovery from a truncated long-lived response.
+## Firmware updates
 
-Use the integration's **Install Firmware Update** button, the Repairs confirmation, or publish a complete non-retained HTTPS manifest URL to `<base>/cmd/update`. The firmware refuses an incomplete URL (for example a bare `https://`, which a cleared text field can produce) and publishes `Update request has no complete manifest URL` in `state/update`, so such a value is not mistaken for a stalled download. A request while an update is running is refused with `An update is already in progress`, and older firmware is refused unless the request [allows the downgrade](../how-to/build-and-release.md#install-older-firmware). OTA is available only in builds with ESP-IDF app-signature verification enabled. When an update is accepted, the panel immediately renders an opaque static **Firmware update / Please wait...** screen with a download progress bar into both RGB frame buffers; retained MQTT synchronization continues in the background without redrawing visible page content. During the firmware transfer the RGB pixel clock is reduced and the DMA timing is resynchronized to lower PSRAM bandwidth pressure while keeping the progress screen visible. If the panel driver cannot change its pixel clock, the backlight is disabled as a safe fallback and the transfer progress is available in the serial log. The previous brightness is restored if manifest validation or firmware download fails. Before a verified update reboots, the backlight is disabled and both RGB frame buffers are blanked so stale or partially rendered pixels are not visible during reset. The panel checks the HTTPS manifest SHA-256 and size and lets ESP-IDF verify the signed image before selecting its boot partition. A pending image has 120 seconds to connect to MQTT; otherwise it explicitly reboots for rollback. Large OTA buffers are worker-owned static storage instead of task-stack allocations; logs report stack low-water headroom after each download. OTA release requests prefer IPv4 when the station has an IPv4 address and retry IPv6 if opening the connection fails; IPv6-only stations try IPv6 first, and the family that connected is tried first for the following range requests. Each attempt retains HTTPS hostname and certificate verification. Unusable link-local AAAA records cannot prevent a working IPv4 connection.
+1. The panel downloads the release's manifest over HTTPS and refuses firmware
+   [older than its own](../how-to/build-and-release.md#install-older-firmware).
+2. It shows **Firmware update** with a progress bar while it downloads. Home Assistant can
+   report the panel as offline during this time. If the display cannot run slowly enough
+   for the download, it stays dark until the end.
+3. It checks the size, the checksum, and the signature, and restarts.
+4. The new firmware has two minutes to reach the MQTT broker. If it does not, the panel
+   restarts with the previous version. All settings are kept.
 
-The integration accepts full Semantic Versioning release tags, including dotted prerelease identifiers such as `v1.0.0-rc.14.1`, and compares them correctly when deciding whether to create a Repairs update issue. The panel republishes its retained firmware version periodically; a changed version is checked at once, and after a failed check the heartbeats retry it every five minutes; otherwise the integration checks every six hours, while an existing issue is kept during a transient release-feed outage. If no issue appears, verify that the configured release API returns a signed `walldisplay-<version>.json` manifest asset and that the integration copy has been reloaded.
+### When an update does not work
+
+| What you see | What to do |
+| --- | --- |
+| No update offered | Check **Configure** > **Firmware updates**: the address must return the release list. Press **Install Firmware Update** to check at once and see the error. |
+| `Update request has no complete manifest URL` | The address was incomplete, for example only `https://`. |
+| `Unable to download update manifest` | The panel cannot reach the release server. Check DNS, firewall, and reception. |
+| `OTA requires a signed-app verification build` | The panel runs unsigned firmware. Flash a release [over USB](../../README.md#install-the-firmware). |
+| `Firmware download or verification failed` | Try again; check the reception. Firmware signed with another key also ends here. |
+| `An update is already in progress` | Wait for it to finish. |
+| The old version is back after the restart | The new version did not reach the broker within two minutes. Check the broker and try again. |

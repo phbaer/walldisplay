@@ -11,8 +11,7 @@ def _documents() -> list[Path]:
         ["git", "ls-files", "-co", "--exclude-standard", "*.md"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout.split()
-    # ai-prompts are historical generation prompts, not maintained documentation.
-    return [ROOT / name for name in listed if not name.startswith("ai-prompts/") and (ROOT / name).exists()]
+    return [ROOT / name for name in listed if (ROOT / name).exists()]
 
 
 def _anchor(heading: str) -> str:
@@ -37,16 +36,18 @@ def test_relative_links_and_anchors_resolve():
     assert not problems, "\n".join(problems)
 
 
-def test_readme_names_the_esp_idf_release_container():
-    """The README must state the ESP-IDF version that release builds use."""
+def test_build_guide_names_the_esp_idf_release_container():
+    """The build guide must state the ESP-IDF version that release builds use."""
     workflow = (ROOT / ".forgejo/workflows/release-firmware.yaml").read_text()
     images = set(re.findall(r"image:\s*(espressif/idf:v[0-9.]+)", workflow))
     assert len(images) == 1, f"build and release jobs must use one ESP-IDF image, found {sorted(images)}"
-    assert f"`{images.pop()}`" in (ROOT / "README.md").read_text()
+    assert f"`{images.pop()}`" in (ROOT / "docs/how-to/build-and-release.md").read_text()
 
 
-def test_moved_reference_is_linked_from_the_readme():
+def test_reference_is_linked_from_the_readme():
     readme = (ROOT / "README.md").read_text()
     for document in ("docs/README.md", "docs/reference/mqtt-contract.md", "docs/how-to/security-and-signing.md",
-                     "docs/how-to/build-and-release.md", "docs/explanation/hardware-and-updates.md"):
+                     "docs/how-to/build-and-release.md", "docs/how-to/configure-panel.md",
+                     "docs/how-to/networking.md", "docs/how-to/screenshots.md", "docs/development.md",
+                     "docs/explanation/hardware-and-updates.md"):
         assert f"]({document})" in readme, document

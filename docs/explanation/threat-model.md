@@ -1,12 +1,10 @@
 # Threat model
 
-Status: accepted for 1.3.0; the setup access decision was replaced for 1.4.0
-(implemented, not released). That decision was checked against the code and tried
-on a panel on 2026-12-27; the rest was checked on 2026-11-18. This
-document records what the firmware protects, from whom, and which risks are
-accepted. The [security configuration guide](../how-to/security-and-signing.md)
-gives the settings; this document explains why they are the way they are. The
-[known limitations](known-limitations.md) sum up what that means for users.
+What the firmware protects, from whom, and which risks the maintainer accepts. Status:
+accepted for release 1.4.0; the setup page decision was checked against the code and on a
+panel on 2026-12-27, the rest on 2026-11-18. For the settings, see
+[Security settings](../how-to/security-and-signing.md); for a short list of what remains
+unprotected, see [Known limitations](known-limitations.md).
 
 ## Assets
 
@@ -113,14 +111,3 @@ a panel whose AP was on could then reconfigure it.
   out steps that cannot be undone. A key hidden in the firmware was rejected as
   well: the firmware and its source are public. The controls are a separate
   WireGuard client and MQTT user for each panel, with narrow rights.
-
-## Open items
-
-- Hardware evidence for the setup AP rows is pending; see
-  [IPv6 implementation and acceptance notes](../plans/ipv6.md) and
-  [SoftAP provisioning acceptance](../acceptance/softap-provisioning.md).
-- Tried on a panel on 2026-12-27: the setup network opened about two minutes after
-  the power returned and stayed closed after a restart; the setup code, a second
-  network, and the tunnel worked. Still to be tried: the choice between two known
-  networks in range, the closing of the setup network when MQTT returns, and which
-  phones join with WPA3.

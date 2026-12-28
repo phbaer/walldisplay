@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Validate a factory image before running the physical provisioning checklist.
+"""Validate a factory image before trying it on a panel.
 
 This command deliberately does not erase or flash a panel.  It verifies that the
 artifact under test is self-contained and that its metadata describes the final
-application image.  The destructive hardware steps are documented in
-``docs/acceptance/softap-provisioning.md``.
+application image.  The steps on a panel are in ``docs/development.md``.
 """
 from __future__ import annotations
 
